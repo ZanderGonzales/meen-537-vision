@@ -51,3 +51,6 @@ markdown-pdf.css
 *.vrb
 *.xdv
 ignoretest.tmp
+
+# Reference textbook
+Computer Vision Book.pdf
