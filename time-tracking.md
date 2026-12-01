@@ -1,15 +1,19 @@
 # Time Tracking
 
 ## Zander
-|   Date   |      Task      | Time Spent |
-|----------|----------------|------------|
-|2026-11-  |                |            |
-|2026-11-  |                |            |
-|2026-11-  |                |            |
+| Date | Task | Time Spent |
+|-|-|-|
+| 2026-11-12 | Image Capture | 1.5hr |
+| 2026-11- | | |
+| 2026-11- | | |
+| 2026-11- | | |
 
 ## Brock
-|   Date   |      Task      | Time Spent |
-|----------|----------------|------------|
-|2026-11-  |                |            |
-|2026-11-  |                |            |
-|2026-11-  |                |            |
+| Date | Task | Time Spent |
+|-|-|-|
+| 2026-11-06 | CV Research | 1hr |
+| 2026-11-12 | Project Structure, initial camera script | 1hr |
+| 2026-11-12 | Image Capture | 1.5hr |
+| 2026-11-17 | Undistortion | 1.5hr |
+| 2026-11-21 | Undistortion and camera matrix study | 1hr |
+| 2026-11- | | |
