@@ -7,18 +7,24 @@ Example usage from the project root::
         --input-dir data/20261113_033337_203318 \
         --output-dir data/undistorted_chessboards
 
-Use ``--alpha`` to control the balance between cropping invalid borders and
-preserving the original field of view when cropping is enabled. For example::
+By default, the original calibrated camera projection is preserved. To use
+OpenCV's optimized output projection instead, pass ``--optimal-projection``.
+Use ``--alpha`` to control that optimized projection's balance between
+cropping invalid borders and preserving the original field of view. For
+example::
 
     python scripts/local/undistort_chessboards.py \
         --calibration data/camera_calibration.npz \
         --input-dir data/new_images \
         --output-dir data/new_images_undistorted \
+        --optimal-projection \
         --alpha 0.5 \
         --crop
 
-Cropping is disabled by default, so the complete undistorted frame—including
-any black border pixels—is kept unless ``--crop`` is provided.
+Cropping is disabled by default, so the complete undistorted frame is kept
+unless ``--crop`` is provided. With the default projection, the original
+camera matrix is used as the output projection and the full image dimensions
+are retained.
 """
 
 from __future__ import annotations
@@ -62,7 +68,18 @@ def parse_args() -> argparse.Namespace:
         "--alpha",
         type=float,
         default=0.0,
-        help="New-camera-matrix balance: 0 crops invalid borders; 1 keeps all pixels.",
+        help=(
+            "Optimized-projection balance: 0 crops invalid borders; "
+            "1 keeps all pixels. Used only with --optimal-projection."
+        ),
+    )
+    parser.add_argument(
+        "--optimal-projection",
+        action="store_true",
+        help=(
+            "Use OpenCV's optimized output projection instead of the original "
+            "calibrated camera matrix."
+        ),
     )
     parser.add_argument(
         "--crop",
@@ -115,14 +132,19 @@ def main() -> None:
             )
 
         if new_camera_matrix is None:
-            new_camera_matrix, roi = cv.getOptimalNewCameraMatrix(
-                camera_matrix,
-                distortion_coefficients,
-                image_size,
-                args.alpha,
-                image_size,
-            )
-            print(f"Using ROI {roi} for image size {image_size}")
+            if args.optimal_projection:
+                new_camera_matrix, roi = cv.getOptimalNewCameraMatrix(
+                    camera_matrix,
+                    distortion_coefficients,
+                    image_size,
+                    args.alpha,
+                    image_size,
+                )
+                print(f"Using optimized projection with ROI {roi}")
+            else:
+                new_camera_matrix = camera_matrix.copy()
+                roi = (0, 0, width, height)
+                print("Using the original calibrated camera projection")
 
         valid_new_camera_matrix = new_camera_matrix
         valid_roi = roi
