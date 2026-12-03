@@ -1,0 +1,73 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\begin{document}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\begin{tikzpicture}[
+    flowbox/.style={
+        draw=blue!55!black,
+        fill=blue!5,
+        rounded corners=3pt,
+        line width=0.8pt,
+        minimum width=3.35cm,
+        minimum height=1.55cm,
+        text width=3.1cm,
+        align=center,
+        font=\sffamily\small
+    },
+    flow/.style={-{Stealth[length=2.5mm]}, line width=0.9pt, draw=blue!65!black}
+]
+    \node[font=\sffamily\bfseries\large] at (5.625, 5.05)
+        {Image-to-3D Pipeline};
+
+    \node[flowbox] (capture) at (0, 3.2) {
+        \textbf{Capture images \& poses}\\[3pt]
+        {\scriptsize\texttt{numpy.ndarray} image}\\
+        {\scriptsize\texttt{dict[str, str]} pose row}
+    };
+    \node[flowbox] (calibrate) at (3.75, 3.2) {
+        \textbf{Calibrate camera}\\[3pt]
+        {\scriptsize Checkerboard images}\\
+        {\scriptsize\texttt{numpy.ndarray} parameters}
+    };
+    \node[flowbox] (undistort) at (7.5, 3.2) {
+        \textbf{Undistort \& grayscale}\\[3pt]
+        {\scriptsize BGR $\rightarrow$ grayscale}\\
+        {\scriptsize\texttt{numpy.ndarray}}
+    };
+    \node[flowbox] (sift) at (11.25, 3.2) {
+        \textbf{SIFT features}\\[3pt]
+        {\scriptsize\texttt{list[cv2.KeyPoint]}}\\
+        {\scriptsize\texttt{numpy.ndarray} descriptors}
+    };
+
+    \node[flowbox] (match) at (1.875, 0) {
+        \textbf{Match keypoints}\\[3pt]
+        {\scriptsize\texttt{list[cv2.DMatch]}}\\
+        {\scriptsize\texttt{numpy.ndarray} pixel points}
+    };
+    \node[flowbox] (ransac) at (5.625, 0) {
+        \textbf{RANSAC}\\[3pt]
+        {\scriptsize\texttt{numpy.ndarray} inlier mask}\\
+        {\scriptsize filtered \texttt{DMatch} list}
+    };
+    \node[flowbox] (triangulate) at (9.375, 0) {
+        \textbf{Triangulate 3D points}\\[3pt]
+        {\scriptsize\texttt{numpy.ndarray} XYZ points}\\
+        {\scriptsize\texttt{points.ply} output}
+    };
+
+    \draw[flow] (capture.east) -- (calibrate.west);
+    \draw[flow] (calibrate.east) -- (undistort.west);
+    \draw[flow] (undistort.east) -- (sift.west);
+    \draw[flow] (sift.south west) to[out=-135, in=90, looseness=0.9] (match.north);
+    \draw[flow] (match.east) -- (ransac.west);
+    \draw[flow] (ransac.east) -- (triangulate.west);
+
+    \node[font=\sffamily\scriptsize, align=center] at (5.625, -1.35) {
+        Camera calibration and recorded poses provide the geometry used to estimate 3D points.
+    };
+\end{tikzpicture}
+\end{document}
