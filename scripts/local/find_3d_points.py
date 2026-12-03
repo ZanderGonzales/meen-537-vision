@@ -23,6 +23,10 @@ CALIBRATION_FILE = ROOT / 'data/camera_calibration.npz'
 OUTPUT_DIR = ROOT / 'output/skull_3d'
 MAX_ERROR_PX = 3.0
 MIN_ANGLE_DEG = 1.0
+CREATE_SIFT_DOCUMENTATION = False
+CREATE_MATCH_DOCUMENTATION = False
+CREATE_RANSAC_FULL_DOCUMENTATION = False
+CREATE_RANSAC_PASSED_DOCUMENTATION = True
 
 # Maps optical camera coordinates into endpoint coordinates; distances are meters.
 T_ENDPOINT_CAMERA = np.array([
@@ -79,6 +83,54 @@ def camera_pose(row):
     endpoint[:3, :3] = rotation
     endpoint[:3, 3] = [float(row[key]) for key in ('x_m', 'y_m', 'z_m')]
     return endpoint @ T_ENDPOINT_CAMERA
+
+
+#%%--------------------------Documentation images----------------------#
+
+def document_sift(images, features, output_dir):
+    """Save every detected SIFT keypoint, including those that did not match."""
+    for name, image, (keypoints, _) in zip(IMAGE_NAMES, images, features):
+        preview = cv.drawKeypoints(image, keypoints, None, color=(0, 255, 0),
+                                  flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
+        if not cv.imwrite(str(output_dir / f'keypoints_{image_number(name)}.png'), preview):
+            raise OSError('Could not save the keypoint visualization.')
+
+
+def document_match(images, features, matches, output_dir,
+                   filename='matches_mutual.png', color=(0, 255, 0)):
+    """Save the supplied matches as connections between the two photos."""
+    preview = cv.drawMatches(images[0], features[0][0], images[1], features[1][0], matches,
+                             None, matchColor=color, flags=cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
+    if not cv.imwrite(str(output_dir / filename), preview):
+        raise OSError(f'Could not save {filename}.')
+
+
+def document_ransac_full(images, features, matches, inliers, output_dir):
+    """Save RANSAC's retained matches in green and rejected matches in red."""
+    accepted = [match for match, keep in zip(matches, inliers) if keep]
+    rejected = [match for match, keep in zip(matches, inliers) if not keep]
+    document_match(images, features, accepted, output_dir, 'matches_ransac.png', (0, 255, 0))
+    document_match(images, features, rejected, output_dir, 'matches_rejected.png', (0, 0, 255))
+
+
+def document_ransac_passed(images, features, matches, inliers, output_dir):
+    """Save only RANSAC's accepted matches, with a random color for each line."""
+    accepted = [match for match, keep in zip(matches, inliers) if keep]
+    # OpenCV's -1 color requests a separate random color for each match.
+    document_match(images, features, accepted, output_dir,
+                   'matches_ransac_passed.png', (-1, -1, -1, -1))
+
+
+def create_documentation(images, features, matches, inliers, output_dir):
+    """Save the SIFT, mutual-matching, and RANSAC images for this run."""
+    if CREATE_SIFT_DOCUMENTATION:
+        document_sift(images, features, output_dir)
+    if CREATE_MATCH_DOCUMENTATION:
+        document_match(images, features, matches, output_dir)
+    if CREATE_RANSAC_FULL_DOCUMENTATION:
+        document_ransac_full(images, features, matches, inliers, output_dir)
+    if CREATE_RANSAC_PASSED_DOCUMENTATION:
+        document_ransac_passed(images, features, matches, inliers, output_dir)
 
 
 def main():
@@ -142,6 +194,7 @@ def main():
     
     inliers = inliers.ravel().astype(bool)
     points1, points2 = points1[inliers], points2[inliers]
+    mutual_matches = matches  # Keep the full list to document RANSAC's filtering.
     matches = [match for match, keep in zip(matches, inliers) if keep]
 
     if len(matches) < 2:
@@ -164,20 +217,14 @@ def main():
             np.linalg.norm(rays[0], axis=1) * np.linalg.norm(rays[1], axis=1))
         valid &= np.degrees(np.arccos(np.clip(cosine, -1, 1))) > MIN_ANGLE_DEG
 
-    #%%------------------------Save diagnostic and point cloud---------------#
-    preview = cv.drawMatches(images[0], keypoints1, images[1], keypoints2, matches,
-                             None, flags=cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
-    if not cv.imwrite(str(output_dir / 'matches_ransac.png'), preview):
-        raise OSError('Could not save the match visualization.')
-    # Show every detected SIFT keypoint, including those that did not match.
-    for name, image, (keypoints, _) in zip(original_names, images, features):
-        keypoint_image = cv.drawKeypoints(image, keypoints, None, color=(0, 255, 0),
-                                         flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
-        if not cv.imwrite(str(output_dir / f'keypoints_{image_number(name)}.png'), keypoint_image):
-            raise OSError('Could not save the keypoint visualization.')
+    #%%-----------------------Document results and save point cloud----------#
+    create_documentation(images, features, mutual_matches, inliers, output_dir)
+
     print(f'Mutual matches: {inliers.size}; RANSAC: {len(matches)}; valid 3D points: {valid.sum()}')
+
     if not valid.any():
         raise RuntimeError('No valid 3D points. Check camera transforms and image calibration.')
+    
     pixels = np.rint(points1[valid]).astype(int)
     colors = images[0][pixels[:, 1], pixels[:, 0], ::-1]  # BGR to RGB.
     cloud = np.column_stack((points_3d[valid], colors))
