@@ -1,0 +1,118 @@
+<div id="two-photo-explainer">
+  <style>
+    #two-photo-explainer { display: grid; gap: calc(var(--font-size-base) * 0.75); color: var(--foreground); }
+    #two-photo-explainer .scene { width: 100%; height: 270px; display: block; }
+    #two-photo-explainer .scene text { fill: var(--foreground); font: inherit; }
+    #two-photo-explainer .structure { stroke: var(--muted-foreground); stroke-width: 1.5; fill: none; }
+    #two-photo-explainer .ray { stroke: var(--viz-series-1); stroke-width: 2; fill: none; }
+    #two-photo-explainer .second-ray { stroke: var(--viz-series-2); stroke-width: 2; fill: none; stroke-dasharray: 5 4; }
+    #two-photo-explainer .point { fill: var(--viz-series-1); }
+    #two-photo-explainer .candidate { fill: var(--background); stroke: var(--viz-series-1); stroke-width: 1.5; }
+  </style>
+  <h2>From photos to 3D points</h2>
+  <div class="viz-controls" role="group" aria-label="Reconstruction stages">
+    <button type="button" class="btn" data-stage="0" aria-pressed="true">1. One photo</button>
+    <button type="button" class="btn" data-stage="1" aria-pressed="false">2. Two photos</button>
+    <button type="button" class="btn" data-stage="2" aria-pressed="false">3. Point cloud</button>
+  </div>
+  <svg class="scene" role="img" aria-labelledby="two-photo-scene-title two-photo-scene-description">
+    <title id="two-photo-scene-title">Triangulation viewed from above</title>
+    <desc id="two-photo-scene-description">One photo gives a viewing direction. A second photo of the same detail supplies another direction, locating a point in space.</desc>
+    <g data-drawing></g>
+  </svg>
+  <div data-detail aria-live="polite">One photo: the detail could be anywhere along this viewing ray.</div>
+  <div class="text-small text-muted">Conceptual illustration, not reconstructed project data. Source: Corke, §14.3.1 and §14.7.</div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('two-photo-explainer');
+  const svg = root.querySelector('svg');
+  const drawing = root.querySelector('[data-drawing]');
+  const detail = root.querySelector('[data-detail]');
+  const buttons = Array.from(root.querySelectorAll('[data-stage]'));
+  const namespace = 'http://www.w3.org/2000/svg';
+  const restore = (state) => {
+    const value = state?.privateContent?.stage;
+    return Number.isInteger(value) && value >= 0 && value <= 2 ? value : 0;
+  };
+  let stage = restore(window.openai?.widgetState);
+  const descriptions = [
+    'One photo: the detail could be anywhere along this viewing ray.',
+    'Two photos: rays toward the same detail locate one 3D point.',
+    'Repeat for many matched details: each accepted pair adds one 3D point.'
+  ];
+  function add(tag, attributes, text) {
+    const element = document.createElementNS(namespace, tag);
+    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+    if (text !== undefined) element.textContent = text;
+    drawing.appendChild(element);
+    return element;
+  }
+  function line(x1, y1, x2, y2, cls) {
+    add('line', { x1, y1, x2, y2, class: cls });
+  }
+  function label(x, y, text, anchor = 'middle') {
+    add('text', { x, y, 'text-anchor': anchor }, text);
+  }
+  function camera(x, name) {
+    add('rect', { x: x - 18, y: 223, width: 36, height: 20, class: 'structure' });
+    label(x, 264, name);
+  }
+  function render() {
+    const width = Math.max(280, Math.round(root.getBoundingClientRect().width));
+    svg.setAttribute('viewBox', `0 0 ${width} 270`);
+    drawing.replaceChildren();
+    const a = { x: width * 0.23, y: 223 };
+    const b = { x: width * 0.77, y: 223 };
+    const p = { x: width * 0.55, y: 65 };
+    camera(a.x, 'Photo A');
+    if (stage === 0) {
+      const end = { x: a.x + (p.x - a.x) * 1.27, y: a.y + (p.y - a.y) * 1.27 };
+      line(a.x, a.y, end.x, end.y, 'ray');
+      for (const t of [0.30, 0.53, 0.76, 1.0, 1.2]) {
+        add('circle', { cx: a.x + (p.x - a.x) * t, cy: a.y + (p.y - a.y) * t, r: 5, class: 'candidate' });
+      }
+      label(width * 0.70, 150, 'Possible positions');
+      label(width / 2, 17, 'One viewing direction');
+    } else if (stage === 1) {
+      camera(b.x, 'Photo B');
+      line(a.x, a.y, p.x, p.y, 'ray');
+      line(b.x, b.y, p.x, p.y, 'second-ray');
+      add('circle', { cx: p.x, cy: p.y, r: 6, class: 'point' });
+      label(p.x, p.y - 18, 'Same physical detail');
+      label(width / 2, 17, 'Two viewing directions');
+    } else {
+      camera(b.x, 'Photo B');
+      line(a.x, a.y, p.x, p.y, 'ray');
+      line(b.x, b.y, p.x, p.y, 'second-ray');
+      for (let row = 0; row <= 9; row++) {
+        for (let col = 0; col <= 11; col++) {
+          const x = (col / 11 - 0.5) * width * 0.34;
+          const y = (row / 9 - 0.5) * 83;
+          if ((col + row) % 3 === 0) continue;
+          const curvedDepth = 16 * Math.cos(col / 11 * Math.PI);
+          add('circle', { cx: width * 0.53 + x + y * 0.32, cy: 95 + y - x * 0.15 + curvedDepth, r: 2.4, class: 'point' });
+        }
+      }
+      label(width / 2, 17, 'Matched visible surface details');
+    }
+    detail.textContent = descriptions[stage];
+    buttons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === stage)));
+  }
+  buttons.forEach((button) => button.addEventListener('click', () => {
+    stage = Number(button.dataset.stage);
+    render();
+    if (window.openai?.setWidgetState) {
+      window.openai.setWidgetState({ modelContent: { reconstructionStage: stage + 1 }, privateContent: { stage } }).catch(() => {});
+    }
+  }));
+  window.addEventListener('openai:set_globals', (event) => {
+    if (event.detail?.globals?.widgetState) {
+      stage = restore(event.detail.globals.widgetState);
+      render();
+    }
+  });
+  new ResizeObserver(render).observe(root);
+  render();
+})();
+</script>
