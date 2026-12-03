@@ -3,6 +3,7 @@
 Run from any directory: python scripts/local/find_3d_points.py
 Images must be undistorted with the original matrix: no --optimal-projection.
 The supplied tip-to-camera transform is assumed to use the optical camera frame.
+Select same-size white-background cutouts; SIFT uses their original photos.
 """
 
 import csv
@@ -15,12 +16,11 @@ import numpy as np
 #%%------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE_NAMES = ('image_0001.png', 'image_0002.png')
+IMAGE_NAMES = ('image_cropped_0003.png', 'image_cropped_0004.png')
 IMAGE_DIR = ROOT / 'data/skull_undistorted'
 POSE_FILE = ROOT / 'data/skull_distorted/poses.csv'
 CALIBRATION_FILE = ROOT / 'data/camera_calibration.npz'
 OUTPUT_DIR = ROOT / 'output/skull_3d'
-RATIO = 0.75
 MAX_ERROR_PX = 3.0
 MIN_ANGLE_DEG = 1.0
 
@@ -33,7 +33,38 @@ T_ENDPOINT_CAMERA = np.array([
 ])
 
 
-#%%---------------------------Camera geometry--------------------------#
+#%%-------------------------------Helpers------------------------------#
+
+def image_number(name):
+    """Find the image number even when the filename includes a label like cropped."""
+    return next(int(part) for part in Path(name).stem.split('_') if part.isdigit())
+
+
+def skull_mask(image, cutout):
+    """Use the cutout to seed a conservative skull mask on the original photo."""
+    # White cutout pixels are background; GrabCut refines the remaining region.
+    labels = np.where(np.any(cutout < 250, axis=2), cv.GC_PR_FGD, cv.GC_BGD).astype(np.uint8)
+    cv.setRNGSeed(0)
+    cv.grabCut(image, labels, None, np.zeros((1, 65)), np.zeros((1, 65)),
+               5, cv.GC_INIT_WITH_MASK)
+    mask = np.uint8((labels == cv.GC_FGD) | (labels == cv.GC_PR_FGD)) * 255
+    # Keep feature centers away from the object's boundary.
+    return cv.erode(mask, cv.getStructuringElement(cv.MORPH_ELLIPSE, (11, 11)))
+
+
+def new_output_folder():
+    """Create images_3_4, then images_3_4_v2, images_3_4_v3, and so on."""
+    numbers = '_'.join(str(image_number(name)) for name in IMAGE_NAMES)
+    version = 1
+    while True:
+        suffix = '' if version == 1 else f'_v{version}'
+        folder = OUTPUT_DIR / f'images_{numbers}{suffix}'
+        try:
+            folder.mkdir(parents=True)
+            return folder
+        except FileExistsError:
+            version += 1
+
 
 def camera_pose(row):
     """Convert a CSV endpoint pose into the camera pose in Baxter's base frame."""
@@ -58,35 +89,43 @@ def main():
 
     with POSE_FILE.open(newline='') as file:
         poses = {row['image_file']: row for row in csv.DictReader(file)}
-    images = [cv.imread(str(IMAGE_DIR / name)) for name in IMAGE_NAMES]
+    original_names = [f'image_{image_number(name):04d}.png' for name in IMAGE_NAMES]
+    cutouts = [cv.imread(str(IMAGE_DIR / name)) for name in IMAGE_NAMES]
+    images = [cv.imread(str(IMAGE_DIR / name)) for name in original_names]
 
-    if any(image is None for image in images):
-        raise FileNotFoundError(f'Could not read both images in {IMAGE_DIR}.')
-    if any(image.shape[1::-1] != image_size for image in images):
+    missing = [name for name, image in zip(IMAGE_NAMES, cutouts) if image is None]
+    missing += [name for name, image in zip(original_names, images) if image is None]
+    if missing:
+        raise FileNotFoundError(f'Could not read {", ".join(missing)} in {IMAGE_DIR}.')
+    if any(image.shape[1::-1] != image_size for image in images + cutouts):
         raise ValueError('Image dimensions must match the calibration; do not crop or resize.')
     
-    camera_poses = [camera_pose(poses[name]) for name in IMAGE_NAMES]
+    # Edited images use the pose recorded for their original numbered image.
+    camera_poses = [camera_pose(poses[name]) for name in original_names]
     # Projection needs base-to-camera coordinates, the inverse of each camera pose.
     projections = [camera_matrix @ np.linalg.inv(pose)[:3] for pose in camera_poses]
     baseline = np.linalg.norm(camera_poses[0][:3, 3] - camera_poses[1][:3, 3])
     if baseline < 1e-6:
         raise ValueError('Choose two different camera positions for triangulation.')
 
-    #%%---------------------Find and match SIFT features---------------------#
+    #%%-----------------------Mask the skull and find features---------------#
+    output_dir = new_output_folder()
+    print(f'Output folder: {output_dir}')
+    masks = [skull_mask(image, cutout) for image, cutout in zip(images, cutouts)]
+    for name, mask in zip(IMAGE_NAMES, masks):
+        if not cv.imwrite(str(output_dir / f'mask_{image_number(name)}.png'), mask):
+            raise OSError('Could not save the skull mask.')
     sift = cv.SIFT_create()
-    features = [sift.detectAndCompute(cv.cvtColor(image, cv.COLOR_BGR2GRAY), None)
-                for image in images]
+    features = [sift.detectAndCompute(cv.cvtColor(image, cv.COLOR_BGR2GRAY), mask)
+                for image, mask in zip(images, masks)]
     (keypoints1, descriptors1), (keypoints2, descriptors2) = features
 
     if any(descriptors is None or len(descriptors) < 2
            for descriptors in (descriptors1, descriptors2)):
         raise ValueError('Not enough distinctive features in these images.')
     
-    candidates = cv.BFMatcher(cv.NORM_L2).knnMatch(descriptors1, descriptors2, k=2)
-
-    # Keep matches whose best candidate is clearly better than the second best.
-    matches = [pair[0] for pair in candidates
-               if len(pair) == 2 and pair[0].distance < RATIO * pair[1].distance]
+    # Keep a match only when both features choose each other as their best match.
+    matches = cv.BFMatcher(cv.NORM_L2, crossCheck=True).match(descriptors1, descriptors2)
     
     if len(matches) < 8:
         raise ValueError(f'Only {len(matches)} matches; at least 8 are needed for RANSAC.')
@@ -126,16 +165,17 @@ def main():
         valid &= np.degrees(np.arccos(np.clip(cosine, -1, 1))) > MIN_ANGLE_DEG
 
     #%%------------------------Save diagnostic and point cloud---------------#
-    # Strip leading zeros from the image numbers, for example images_3_4.
-    image_numbers = '_'.join(str(int(Path(name).stem.split('_')[-1])) for name in IMAGE_NAMES)
-    output_dir = OUTPUT_DIR / f'images_{image_numbers}'
-    output_dir.mkdir(parents=True, exist_ok=True)
-    
     preview = cv.drawMatches(images[0], keypoints1, images[1], keypoints2, matches,
                              None, flags=cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
     if not cv.imwrite(str(output_dir / 'matches_ransac.png'), preview):
         raise OSError('Could not save the match visualization.')
-    print(f'Ratio test: {inliers.size}; RANSAC: {len(matches)}; valid 3D points: {valid.sum()}')
+    # Show every detected SIFT keypoint, including those that did not match.
+    for name, image, (keypoints, _) in zip(original_names, images, features):
+        keypoint_image = cv.drawKeypoints(image, keypoints, None, color=(0, 255, 0),
+                                         flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
+        if not cv.imwrite(str(output_dir / f'keypoints_{image_number(name)}.png'), keypoint_image):
+            raise OSError('Could not save the keypoint visualization.')
+    print(f'Mutual matches: {inliers.size}; RANSAC: {len(matches)}; valid 3D points: {valid.sum()}')
     if not valid.any():
         raise RuntimeError('No valid 3D points. Check camera transforms and image calibration.')
     pixels = np.rint(points1[valid]).astype(int)
@@ -146,8 +186,8 @@ def main():
               'property uchar red\nproperty uchar green\nproperty uchar blue\nend_header')
     np.savetxt(output_dir / 'points.ply', cloud, fmt=['%.6f']*3 + ['%d']*3,
                header=header, comments='')
-    print(f'Saved points.ply and matches_ransac.png in {output_dir}')
-    print('Matches include the background; this is a sparse scene cloud, not a segmented skull.')
+    print(f'Saved point cloud, matches, and keypoint images in {output_dir}')
+    print('Features were restricted to the skull masks; matches still need visual inspection.')
 
 
 if __name__ == '__main__':
