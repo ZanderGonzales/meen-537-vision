@@ -16,9 +16,9 @@ import numpy as np
 #%%------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE_NAMES = ('image_cropped_0003.png', 'image_cropped_0004.png')
-IMAGE_DIR = ROOT / 'data/skull_undistorted'
-POSE_FILE = ROOT / 'data/skull_distorted/poses.csv'
+IMAGE_NAMES = ('image_cropped_0004.png', 'image_cropped_0005.png')
+IMAGE_DIR = ROOT / 'data/skull_undistorted_2'
+POSE_FILE = ROOT / 'data/skull_distorted_2/poses.csv'
 CALIBRATION_FILE = ROOT / 'data/camera_calibration.npz'
 OUTPUT_DIR = ROOT / 'output/skull_3d'
 MAX_ERROR_PX = 3.0
@@ -28,15 +28,24 @@ CREATE_MATCH_DOCUMENTATION = False
 CREATE_RANSAC_FULL_DOCUMENTATION = False
 CREATE_RANSAC_PASSED_DOCUMENTATION = True
 
-# Maps optical camera coordinates into endpoint coordinates; distances are meters.
-T_ENDPOINT_CAMERA = np.array([
+# Previous transform, retained for comparison.
+T_ENDPOINT_CAMERA_OLD = np.array([
     [0, 1, 0, 0.038250],
     [-1, 0, 0, 0.012000],
     [0, 0, 1, -0.142345],
     [0, 0, 0, 1.000000],
 ])
 
-'''At time 1359569366.068
+# Camera-to-endpoint transform from the recorded TF output; distances are meters.
+T_ENDPOINT_CAMERA = np.array([
+    [0, 1, 0, 0.038],
+    [-1, 0, 0, 0.012],
+    [0, 0, 1, 0.015],
+    [0, 0, 0, 1.000],
+])
+
+'''Transform taken from rosrun tf tf_echo right_gripper right_hand_camera
+At time 1359569366.068
 - Translation: [0.038, 0.012, 0.015]
 - Rotation: in Quaternion [0.000, 0.000, -0.707, 0.707]
             in RPY (radian) [0.000, 0.000, -1.571]
@@ -62,13 +71,15 @@ def skull_mask(image, cutout):
     return cv.erode(mask, cv.getStructuringElement(cv.MORPH_ELLIPSE, (11, 11)))
 
 
-def new_output_folder():
+def new_output_folder(image_names=None, parent_dir=None):
     """Create images_3_4, then images_3_4_v2, images_3_4_v3, and so on."""
-    numbers = '_'.join(str(image_number(name)) for name in IMAGE_NAMES)
+    image_names = IMAGE_NAMES if image_names is None else image_names
+    parent_dir = OUTPUT_DIR if parent_dir is None else Path(parent_dir)
+    numbers = '_'.join(str(image_number(name)) for name in image_names)
     version = 1
     while True:
         suffix = '' if version == 1 else f'_v{version}'
-        folder = OUTPUT_DIR / f'images_{numbers}{suffix}'
+        folder = parent_dir / f'images_{numbers}{suffix}'
         try:
             folder.mkdir(parents=True)
             return folder
@@ -93,9 +104,10 @@ def camera_pose(row):
 
 #%%--------------------------Documentation images----------------------#
 
-def document_sift(images, features, output_dir):
+def document_sift(images, features, output_dir, image_names=None):
     """Save every detected SIFT keypoint, including those that did not match."""
-    for name, image, (keypoints, _) in zip(IMAGE_NAMES, images, features):
+    image_names = IMAGE_NAMES if image_names is None else image_names
+    for name, image, (keypoints, _) in zip(image_names, images, features):
         preview = cv.drawKeypoints(image, keypoints, None, color=(0, 255, 0),
                                   flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS)
         if not cv.imwrite(str(output_dir / f'keypoints_{image_number(name)}.png'), preview):
@@ -127,10 +139,10 @@ def document_ransac_passed(images, features, matches, inliers, output_dir):
                    'matches_ransac_passed.png', (-1, -1, -1, -1))
 
 
-def create_documentation(images, features, matches, inliers, output_dir):
+def create_documentation(images, features, matches, inliers, output_dir, image_names=None):
     """Save the SIFT, mutual-matching, and RANSAC images for this run."""
     if CREATE_SIFT_DOCUMENTATION:
-        document_sift(images, features, output_dir)
+        document_sift(images, features, output_dir, image_names)
     if CREATE_MATCH_DOCUMENTATION:
         document_match(images, features, matches, output_dir)
     if CREATE_RANSAC_FULL_DOCUMENTATION:
@@ -139,22 +151,33 @@ def create_documentation(images, features, matches, inliers, output_dir):
         document_ransac_passed(images, features, matches, inliers, output_dir)
 
 
-def main():
+def save_point_cloud(path, cloud):
+    """Save rows of X, Y, Z, red, green, blue in Baxter's base frame (meters)."""
+    header = (f'ply\nformat ascii 1.0\ncomment Baxter base frame; meters\nelement vertex {len(cloud)}\n'
+              'property float x\nproperty float y\nproperty float z\n'
+              'property uchar red\nproperty uchar green\nproperty uchar blue\nend_header')
+    np.savetxt(path, cloud, fmt=['%.6f']*3 + ['%d']*3, header=header, comments='')
+
+
+def find_3d_points(image_names, image_dir, pose_file, output_root=OUTPUT_DIR,
+                   calibration_file=CALIBRATION_FILE):
+    """Reconstruct one image pair, save its results, and return an N x 6 colored cloud."""
+    image_dir = Path(image_dir)
     #%%------------------------Load images and poses------------------------#
-    with np.load(CALIBRATION_FILE) as calibration:
+    with np.load(calibration_file) as calibration:
         camera_matrix = calibration['camera_matrix']
         image_size = tuple(calibration['image_size'])
 
-    with POSE_FILE.open(newline='') as file:
+    with Path(pose_file).open(newline='') as file:
         poses = {row['image_file']: row for row in csv.DictReader(file)}
-    original_names = [f'image_{image_number(name):04d}.png' for name in IMAGE_NAMES]
-    cutouts = [cv.imread(str(IMAGE_DIR / name)) for name in IMAGE_NAMES]
-    images = [cv.imread(str(IMAGE_DIR / name)) for name in original_names]
+    original_names = [f'image_{image_number(name):04d}.png' for name in image_names]
+    cutouts = [cv.imread(str(image_dir / name)) for name in image_names]
+    images = [cv.imread(str(image_dir / name)) for name in original_names]
 
-    missing = [name for name, image in zip(IMAGE_NAMES, cutouts) if image is None]
+    missing = [name for name, image in zip(image_names, cutouts) if image is None]
     missing += [name for name, image in zip(original_names, images) if image is None]
     if missing:
-        raise FileNotFoundError(f'Could not read {", ".join(missing)} in {IMAGE_DIR}.')
+        raise FileNotFoundError(f'Could not read {", ".join(missing)} in {image_dir}.')
     if any(image.shape[1::-1] != image_size for image in images + cutouts):
         raise ValueError('Image dimensions must match the calibration; do not crop or resize.')
     
@@ -167,10 +190,10 @@ def main():
         raise ValueError('Choose two different camera positions for triangulation.')
 
     #%%-----------------------Mask the skull and find features---------------#
-    output_dir = new_output_folder()
+    output_dir = new_output_folder(image_names, output_root)
     print(f'Output folder: {output_dir}')
     masks = [skull_mask(image, cutout) for image, cutout in zip(images, cutouts)]
-    for name, mask in zip(IMAGE_NAMES, masks):
+    for name, mask in zip(image_names, masks):
         if not cv.imwrite(str(output_dir / f'mask_{image_number(name)}.png'), mask):
             raise OSError('Could not save the skull mask.')
     sift = cv.SIFT_create()
@@ -224,7 +247,7 @@ def main():
         valid &= np.degrees(np.arccos(np.clip(cosine, -1, 1))) > MIN_ANGLE_DEG
 
     #%%-----------------------Document results and save point cloud----------#
-    create_documentation(images, features, mutual_matches, inliers, output_dir)
+    create_documentation(images, features, mutual_matches, inliers, output_dir, image_names)
 
     print(f'Mutual matches: {inliers.size}; RANSAC: {len(matches)}; valid 3D points: {valid.sum()}')
 
@@ -234,13 +257,14 @@ def main():
     pixels = np.rint(points1[valid]).astype(int)
     colors = images[0][pixels[:, 1], pixels[:, 0], ::-1]  # BGR to RGB.
     cloud = np.column_stack((points_3d[valid], colors))
-    header = (f'ply\nformat ascii 1.0\ncomment Baxter base frame; meters\nelement vertex {len(cloud)}\n'
-              'property float x\nproperty float y\nproperty float z\n'
-              'property uchar red\nproperty uchar green\nproperty uchar blue\nend_header')
-    np.savetxt(output_dir / 'points.ply', cloud, fmt=['%.6f']*3 + ['%d']*3,
-               header=header, comments='')
+    save_point_cloud(output_dir / 'points.ply', cloud)
     print(f'Saved point cloud, matches, and keypoint images in {output_dir}')
     print('Features were restricted to the skull masks; matches still need visual inspection.')
+    return cloud
+
+
+def main():
+    find_3d_points(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, OUTPUT_DIR, CALIBRATION_FILE)
 
 
 if __name__ == '__main__':
