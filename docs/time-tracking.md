@@ -6,7 +6,7 @@
 | 2026-11-12 | Image Capture | 1.5hr |
 | 2026-11-| CV Research | 1.5hr |
 | 2026-12-2 | Set up keypoint/triangulation pipeline | 2hr |
-| 2026-12-3 | Collect additional data | 1hr|
+| 2026-12-3 | Collect additional data | 1hr |
 | 2026-12-3 | Create sparse cloud script | 2hr |
 
 ## Brock
@@ -18,3 +18,4 @@
 | 2026-11-17 | Undistortion | 1.5hr |
 | 2026-11-21 | Undistortion and camera matrix study | 1hr |
 | 2026-12-2 | Work on presentation and keypoint pipeline| 2hr |
+| 2026-12-3 | Collect additional data | 1hr |
