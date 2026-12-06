@@ -8,6 +8,7 @@
 | 2026-12-2 | Set up keypoint/triangulation pipeline | 2hr |
 | 2026-12-3 | Collect additional data | 1hr |
 | 2026-12-3 | Create sparse cloud script | 2hr |
+| 2026-12-5 | Create dense cloud script | 2hr |
 
 ## Brock
 | Date | Task | Time Spent |
