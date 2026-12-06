@@ -24,6 +24,7 @@ htmlcov/
 output/skull_3d/
 output/sparse_cloud_skull_undistorted_2
 sparse_clouds/
+stereo_points/
 
 
 # Local Markdown PDF typography stylesheet
