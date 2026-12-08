@@ -35,7 +35,7 @@ Python virtual environment.
 from __future__ import print_function
 
 import csv
-import oss
+import os
 import time
 
 import cv2
