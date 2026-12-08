@@ -106,9 +106,7 @@ def main() -> None:
     with npz_file(args.calibration) as calibration:
         camera_matrix = calibration["camera_matrix"]
         distortion_coefficients = calibration["distortion_coefficients"]
-        calibration_size = tuple(
-            int(value) for value in calibration["image_size"]
-        )
+        calibration_size = tuple(int(value) for value in calibration["image_size"])
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     processed = 0
@@ -179,8 +177,7 @@ def npz_file(path: Path) -> np.lib.npyio.NpzFile:
     """Load a calibration archive with a clear missing-file error."""
     if not path.is_file():
         raise FileNotFoundError(
-            f"Calibration file not found: {path}. "
-            "Run calibrate_camera.py first."
+            f"Calibration file not found: {path}. " "Run calibrate_camera.py first."
         )
     return np.load(path)
 

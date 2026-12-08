@@ -79,12 +79,9 @@ def main() -> None:
     if not image_paths:
         raise FileNotFoundError(f"No image files found in {args.input_dir}")
 
-    object_points_template = np.zeros(
-        (args.columns * args.rows, 3), dtype=np.float32
-    )
+    object_points_template = np.zeros((args.columns * args.rows, 3), dtype=np.float32)
     object_points_template[:, :2] = (
-        np.mgrid[0 : args.columns, 0 : args.rows].T.reshape(-1, 2)
-        * args.square_size
+        np.mgrid[0 : args.columns, 0 : args.rows].T.reshape(-1, 2) * args.square_size
     )
 
     criteria = (
@@ -121,9 +118,7 @@ def main() -> None:
             print(f"Checkerboard not found: {image_path.name}")
             continue
 
-        refined_corners = cv.cornerSubPix(
-            gray, corners, (11, 11), (-1, -1), criteria
-        )
+        refined_corners = cv.cornerSubPix(gray, corners, (11, 11), (-1, -1), criteria)
         object_points.append(object_points_template.copy())
         image_points.append(refined_corners)
 
