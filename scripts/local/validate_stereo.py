@@ -19,12 +19,14 @@ from find_3d_points import image_number, save_point_cloud
 IMAGE_DIR = stereo.IMAGE_DIR
 POSE_FILE = stereo.POSE_FILE
 CALIBRATION_FILE = stereo.CALIBRATION_FILE
-OUTPUT_DIR = stereo.ROOT / 'output/stereo_points' / f'validated_{IMAGE_DIR.name}'
+OUTPUT_DIR = stereo.ROOT / "output/stereo_points" / f"validated_{IMAGE_DIR.name}"
 
 NEIGHBOR_COUNT = 2  # Pair each photo with the next two photos in capture order.
 PIXEL_BIN_SIZE = 3  # Group nearby projected pixels in square cells (3 x 3 by default).
 DEPTH_TOLERANCE_M = 0.005  # All agreeing depths must be within 5 mm of each other.
-MIN_AGREEING_PAIRS = 2  # Separate pairs with a shared photo involve at least three photos.
+MIN_AGREEING_PAIRS = (
+    2  # Separate pairs with a shared photo involve at least three photos.
+)
 VOXEL_SIZE_M = 0.002  # Keep one point per 2 mm cube across views; 0 disables this step.
 
 
@@ -32,9 +34,11 @@ def find_images():
     """Find each numbered photo's cutout and check the batch settings."""
     # --------------------------Find images and cutouts--------------------#
     if PIXEL_BIN_SIZE < 1 or MIN_AGREEING_PAIRS < 2:
-        raise ValueError('Use a positive pixel bin size and at least two agreeing pairs.')
+        raise ValueError(
+            "Use a positive pixel bin size and at least two agreeing pairs."
+        )
     if not np.isfinite(DEPTH_TOLERANCE_M) or DEPTH_TOLERANCE_M <= 0:
-        raise ValueError('DEPTH_TOLERANCE_M must be positive and finite.')
+        raise ValueError("DEPTH_TOLERANCE_M must be positive and finite.")
     return dense.find_images(IMAGE_DIR, minimum_views=3)
 
 
@@ -44,8 +48,11 @@ def project_depth(cloud, view, camera_matrix):
     _, mask, pose = view
     height, width = mask.shape
     size = PIXEL_BIN_SIZE
-    depth_map = np.full(((height + size - 1) // size, (width + size - 1) // size),
-                        np.nan, dtype=np.float32)
+    depth_map = np.full(
+        ((height + size - 1) // size, (width + size - 1) // size),
+        np.nan,
+        dtype=np.float32,
+    )
 
     # Each stereo pair has its own rectified images. Use the original camera
     # so different pairs can compare depth at the same image location.
@@ -72,7 +79,9 @@ def project_pair_clouds(clouds_by_pair, views, camera_matrix):
     depths_by_view = {name: [] for name in views}
     for pair, cloud in clouds_by_pair.items():
         for name in pair:
-            depths_by_view[name].append(project_depth(cloud, views[name], camera_matrix))
+            depths_by_view[name].append(
+                project_depth(cloud, views[name], camera_matrix)
+            )
     return depths_by_view
 
 
@@ -91,7 +100,9 @@ def find_agreeing_depths(depth_maps):
         agree = (gap >= 0) & (gap <= DEPTH_TOLERANCE_M)
         count = agree.sum(axis=0)
         total = np.where(agree, depths, 0).sum(axis=0)
-        average = np.divide(total, count, out=np.full_like(best_depth, np.nan), where=count > 0)
+        average = np.divide(
+            total, count, out=np.full_like(best_depth, np.nan), where=count > 0
+        )
 
         stronger = count > best_count
         tied = (count == best_count) & (count >= MIN_AGREEING_PAIRS)
@@ -136,7 +147,9 @@ def validate_views(depths_by_view, views, camera_matrix):
             clouds.append(cloud)
             kept = len(cloud)
         results.append((name, len(maps), compared, kept))
-        print(f'Image {image_number(name)}: {kept:,} agreed points from {compared:,} comparable cells')
+        print(
+            f"Image {image_number(name)}: {kept:,} agreed points from {compared:,} comparable cells"
+        )
     return clouds, results
 
 
@@ -144,22 +157,28 @@ def save_results(cloud, pair_results, view_results, folder):
     """Save the validation counts and the final cloud for CloudCompare."""
     # ---------------------------Save reports and cloud--------------------#
     dense.save_pair_results(pair_results, folder)
-    with (folder / 'view_results.csv').open('w', newline='') as file:
+    with (folder / "view_results.csv").open("w", newline="") as file:
         writer = csv.writer(file)
-        writer.writerow(['shared_image', 'contributing_pairs', 'comparable_cells', 'agreed_points'])
+        writer.writerow(
+            ["shared_image", "contributing_pairs", "comparable_cells", "agreed_points"]
+        )
         writer.writerows(view_results)
     if not len(cloud):
-        raise RuntimeError(f'No points passed the shared-view depth check. See the reports in {folder}.')
+        raise RuntimeError(
+            f"No points passed the shared-view depth check. See the reports in {folder}."
+        )
 
-    path = folder / 'points.ply'
+    path = folder / "points.ply"
     save_point_cloud(path, cloud)
-    print(f'\nSaved {len(cloud):,} validated 3D points: {path}')
+    print(f"\nSaved {len(cloud):,} validated 3D points: {path}")
 
 
 def main():
     image_names = find_images()
     pairs = dense.create_pairs(image_names, NEIGHBOR_COUNT)
-    views, camera_matrix = dense.load_views(image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
+    views, camera_matrix = dense.load_views(
+        image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
+    )
     folder = dense.create_output_folder(OUTPUT_DIR)
     clouds_by_pair, pair_results = dense.run_pairs(pairs, views, camera_matrix)
     depths_by_view = project_pair_clouds(clouds_by_pair, views, camera_matrix)
@@ -168,5 +187,5 @@ def main():
     save_results(cloud, pair_results, view_results, folder)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
