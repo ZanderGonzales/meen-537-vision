@@ -16,4 +16,9 @@
 | 2026-11-12 | Image Capture | 1.5hr |
 | 2026-11-17 | Undistortion | 1.5hr |
 | 2026-11-21 | Undistortion and camera matrix study | 1hr |
-| 2026-11- | | |
+| 2026-12-02 | Refactor undistortion, research pipeline, research SIFT | 3hr |
+| 2026-12-03 | Capture new images | 1 hr |
+| 2026-12-03 | |
+| 2026-12-03 | |
+| 2026-12-03 | |
+| 2026-12-03 | |
