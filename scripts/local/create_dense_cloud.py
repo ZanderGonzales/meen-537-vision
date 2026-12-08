@@ -14,7 +14,7 @@ import find_stereo_points as stereo
 from find_3d_points import image_number, save_point_cloud
 
 
-#%%------------------------------Settings------------------------------#
+# ------------------------------Settings------------------------------#
 
 IMAGE_DIR = stereo.IMAGE_DIR
 POSE_FILE = stereo.POSE_FILE  # CSV from the capture that produced these photos.
@@ -27,7 +27,7 @@ VOXEL_SIZE_M = 0.0  # Keep every point; a positive size keeps one point per cube
 
 def find_images(image_dir, minimum_views=2):
     """Find the cutout for each numbered original photo in capture order."""
-    #%%--------------------------Find images and cutouts--------------------#
+    # --------------------------Find images and cutouts--------------------#
     if not image_dir.is_dir():
         raise FileNotFoundError(f'Image folder not found: {image_dir}')
 
@@ -49,7 +49,7 @@ def find_images(image_dir, minimum_views=2):
 
 def create_pairs(image_names, neighbor_count):
     """Select nearby capture views, which are more likely to overlap."""
-    #%%-----------------------------Choose pairs----------------------------#
+    # -----------------------------Choose pairs----------------------------#
     if neighbor_count < 1:
         raise ValueError('NEIGHBOR_COUNT must be at least 1.')
     return [(first, second) for i, first in enumerate(image_names)
@@ -58,7 +58,7 @@ def create_pairs(image_names, neighbor_count):
 
 def load_views(image_names, image_dir, pose_file, calibration_file):
     """Load and mask each photo once, even when several pairs use it."""
-    #%%--------------------------Load and mask the views--------------------#
+    # --------------------------Load and mask the views--------------------#
     print(f'Preparing {len(image_names)} photos and masks...', flush=True)
     images, cutouts, camera_matrix, poses = stereo.load_images(
         image_names, image_dir, pose_file, calibration_file)
@@ -69,7 +69,7 @@ def load_views(image_names, image_dir, pose_file, calibration_file):
 
 def create_output_folder(output_dir):
     """Preserve earlier results by adding _v2, _v3, and so on."""
-    #%%----------------------------Prepare output---------------------------#
+    # ----------------------------Prepare output---------------------------#
     version = 1
     while True:
         suffix = '' if version == 1 else f'_v{version}'
@@ -84,7 +84,7 @@ def create_output_folder(output_dir):
 
 def run_pairs(pairs, views, camera_matrix):
     """Run the two-image stereo pipeline for each pair and record its result."""
-    #%%-------------------------Reconstruct neighboring pairs---------------#
+    # -------------------------Reconstruct neighboring pairs---------------#
     clouds_by_pair, results = {}, []
     for index, pair in enumerate(pairs, start=1):
         print(f'\nPair {index}/{len(pairs)}: {pair[0]} + {pair[1]}', flush=True)
@@ -105,7 +105,7 @@ def run_pairs(pairs, views, camera_matrix):
 
 def combine_clouds(clouds, voxel_size_m):
     """Stack points already expressed in Baxter's base frame."""
-    #%%---------------------------Combine the point clouds-----------------#
+    # ---------------------------Combine the point clouds-----------------#
     if not np.isfinite(voxel_size_m) or voxel_size_m < 0:
         raise ValueError('VOXEL_SIZE_M must be nonnegative and finite.')
     if not clouds:
@@ -121,7 +121,7 @@ def combine_clouds(clouds, voxel_size_m):
 
 def save_pair_results(pair_results, folder):
     """Record the number of points from each pair and any reasons for skipping."""
-    #%%---------------------------Save the pair report----------------------#
+    # ---------------------------Save the pair report----------------------#
     with (folder / 'pair_results.csv').open('w', newline='') as file:
         writer = csv.writer(file)
         writer.writerow(['image_1', 'image_2', 'stereo_points', 'status'])
@@ -130,7 +130,7 @@ def save_pair_results(pair_results, folder):
 
 def save_results(cloud, pair_results, folder):
     """Save the full colored PLY and its pair report for inspection."""
-    #%%---------------------------Save the dense cloud----------------------#
+    # ---------------------------Save the dense cloud----------------------#
     save_pair_results(pair_results, folder)
     if not len(cloud):
         raise RuntimeError(f'No pairs produced 3D points. See pair_results.csv in {folder}.')

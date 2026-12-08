@@ -12,7 +12,7 @@ import numpy as np
 import find_3d_points as reconstruction
 
 
-#%%------------------------------Settings------------------------------#
+# ------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE_DIR = ROOT / 'data/skull_undistorted_2'
@@ -23,7 +23,7 @@ NEIGHBOR_COUNT = 2  # Compare each image with the next two captured views.
 VOXEL_SIZE_M = 0.002  # Keep one point per 2 mm cube; set to 0 to keep every point.
 
 
-#%%-------------------------Prepare images and pairs-------------------#
+# -------------------------Prepare images and pairs-------------------#
 
 def find_images():
     """Return cutout filenames in capture order after checking originals and poses."""
@@ -70,7 +70,7 @@ def new_output_folder():
             version += 1
 
 
-#%%--------------------------Reconstruct and combine--------------------#
+# --------------------------Reconstruct and combine--------------------#
 
 def run_pairs(pairs, output_dir):
     """Run the existing two-image pipeline, recording pairs with no usable points."""

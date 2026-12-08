@@ -15,7 +15,7 @@ import numpy as np
 import find_3d_points as reconstruction
 
 
-#%%------------------------------Settings------------------------------#
+# ------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE_NAMES = ('image_cropped_0005.png', 'image_cropped_0006.png')
@@ -41,7 +41,7 @@ GUIDE_SPACING_PX = 80
 
 def load_images(image_names, image_dir, pose_file, calibration_file):
     """Read original photos, cutouts, calibration, and camera-to-base poses."""
-    #%%-------------------------Load images and poses-----------------------#
+    # -------------------------Load images and poses-----------------------#
     if NUM_DISPARITIES <= 0 or NUM_DISPARITIES % 16:
         raise ValueError('NUM_DISPARITIES must be a positive multiple of 16.')
     if BLOCK_SIZE < 1 or BLOCK_SIZE % 2 == 0:
@@ -78,7 +78,7 @@ def load_images(image_names, image_dir, pose_file, calibration_file):
 
 def load_pair():
     """Load the two images chosen for a standalone run."""
-    #%%----------------------------Select the pair--------------------------#
+    # ----------------------------Select the pair--------------------------#
     if len(IMAGE_NAMES) != 2:
         raise ValueError('Choose exactly two cutout filenames in IMAGE_NAMES.')
     return load_images(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
@@ -86,7 +86,7 @@ def load_pair():
 
 def create_masks(images, cutouts):
     """Reuse the sparse pipeline's conservative skull masks."""
-    #%%----------------------------Mask the skull---------------------------#
+    # ----------------------------Mask the skull---------------------------#
     masks = [reconstruction.skull_mask(image, cutout)
              for image, cutout in zip(images, cutouts)]
     if any(not mask.any() for mask in masks):
@@ -96,7 +96,7 @@ def create_masks(images, cutouts):
 
 def create_output_folder():
     """Keep previous runs using images_4_5, images_4_5_v2, and so on."""
-    #%%-------------------------Prepare output folder----------------------#
+    # -------------------------Prepare output folder----------------------#
     folder = reconstruction.new_output_folder(IMAGE_NAMES, OUTPUT_DIR)
     print(f'Output folder: {folder}', flush=True)
     return folder
@@ -104,7 +104,7 @@ def create_output_folder():
 
 def rectify_images(images, masks, camera_matrix, poses):
     """Align the image rows and frame the skulls in a shared virtual camera."""
-    #%%------------------------Calculate relative motion-------------------#
+    # ------------------------Calculate relative motion-------------------#
     relative_pose = np.linalg.inv(poses[1]) @ poses[0]  # Camera 1 -> camera 2.
     baseline = np.linalg.norm(relative_pose[:3, 3])
     if baseline < 1e-6:
@@ -117,7 +117,7 @@ def rectify_images(images, masks, camera_matrix, poses):
     if abs(projection2[1, 3]) > abs(projection2[0, 3]):
         raise ValueError('This pair rectifies vertically. Choose views with more sideways motion.')
 
-    #%%-------------------------Keep the skulls in frame--------------------#
+    # -------------------------Keep the skulls in frame--------------------#
     # Automatic framing can lose the skull when the camera moves partly forward.
     # Fit a common focal length and image center around both rotated skull masks.
     outlines = []
@@ -137,7 +137,7 @@ def rectify_images(images, masks, camera_matrix, poses):
     # Q must describe this SAME virtual camera. Its baseline term stays unchanged.
     q[0, 3], q[1, 3], q[2, 3] = -center[0], -center[1], focal
 
-    #%%---------------------------Warp images and masks--------------------#
+    # ---------------------------Warp images and masks--------------------#
     rectified, rectified_masks = [], []
     kernel = np.ones((BLOCK_SIZE, BLOCK_SIZE), np.uint8)
     for image, mask, rotation in zip(images, masks, (rotation1, rotation2)):
@@ -157,7 +157,7 @@ def rectify_images(images, masks, camera_matrix, poses):
 
 def find_disparity(images, geometry):
     """Match small patches in both directions, returning disparities in pixels."""
-    #%%-------------------------Compute dense stereo matches----------------#
+    # -------------------------Compute dense stereo matches----------------#
     gray = [cv.cvtColor(image, cv.COLOR_BGR2GRAY) for image in images]
     minimum = MIN_DISPARITY
     if minimum is None:
@@ -180,7 +180,7 @@ def find_disparity(images, geometry):
 
 def filter_disparity(left, right, masks, minimum, right_minimum):
     """Keep skull pixels whose left and right matches agree."""
-    #%%--------------------------Check matching consistency-----------------#
+    # --------------------------Check matching consistency-----------------#
     rows, columns = np.indices(left.shape)
     # A left pixel at x matches a right pixel at x - disparity.
     right_columns = np.rint(columns - left).astype(int)
@@ -197,7 +197,7 @@ def filter_disparity(left, right, masks, minimum, right_minimum):
 
 def create_cloud(disparity, valid, images, geometry):
     """Convert disparity to depth, then move valid points into Baxter's base frame."""
-    #%%-------------------------Reconstruct and check depth-----------------#
+    # -------------------------Reconstruct and check depth-----------------#
     points = cv.reprojectImageTo3D(disparity, geometry['Q'])
     valid = valid & np.isfinite(points).all(axis=2)
     valid &= points[:, :, 2] > 0
@@ -221,7 +221,7 @@ def create_cloud(disparity, valid, images, geometry):
 
 def reconstruct_pair(images, masks, camera_matrix, poses):
     """Run the two-image pipeline and return its 3D points and diagnostics."""
-    #%%----------------------------Run stereo matching----------------------#
+    # ----------------------------Run stereo matching----------------------#
     images, masks, geometry = rectify_images(images, masks, camera_matrix, poses)
     left, right, minimum, right_minimum = find_disparity(images, geometry)
     valid = filter_disparity(left, right, masks, minimum, right_minimum)
@@ -232,7 +232,7 @@ def reconstruct_pair(images, masks, camera_matrix, poses):
 
 def create_documentation(images, masks, disparity, valid, depth, minimum, folder):
     """Save aligned photos, row guides, masks, disparity, and accepted depth."""
-    #%%---------------------------Save diagnostic images--------------------#
+    # ---------------------------Save diagnostic images--------------------#
     if not SAVE_DOCUMENTATION:
         return
     previews = {}
@@ -269,7 +269,7 @@ def create_documentation(images, masks, disparity, valid, depth, minimum, folder
 
 def save_results(cloud, disparity, valid, depth, geometry, minimum, right_minimum, folder):
     """Save numeric stereo results and an XYZRGB PLY in meters."""
-    #%%--------------------------Save depth and point cloud-----------------#
+    # --------------------------Save depth and point cloud-----------------#
     np.savez_compressed(folder / 'stereo_data.npz', disparity=disparity, valid=valid,
                         depth_m=depth, **geometry, image_names=np.array(IMAGE_NAMES),
                         depth_frame='original first camera; optical Z in meters',

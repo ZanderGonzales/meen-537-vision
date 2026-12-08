@@ -13,7 +13,7 @@ import cv2 as cv
 import numpy as np``
 
 
-#%%------------------------------Settings------------------------------#
+# ------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE_NAMES = ('image_cropped_0004.png', 'image_cropped_0005.png')
@@ -52,7 +52,7 @@ At time 1359569366.068
             in RPY (degree) [0.000, 0.000, -90.000]'''
 
 
-#%%-------------------------------Helpers------------------------------#
+# -------------------------------Helpers------------------------------#
 
 def image_number(name):
     """Find the image number even when the filename includes a label like cropped."""
@@ -102,7 +102,7 @@ def camera_pose(row):
     return endpoint @ T_ENDPOINT_CAMERA
 
 
-#%%--------------------------Documentation images----------------------#
+# --------------------------Documentation images----------------------#
 
 def document_sift(images, features, output_dir, image_names=None):
     """Save every detected SIFT keypoint, including those that did not match."""
@@ -163,7 +163,7 @@ def find_3d_points(image_names, image_dir, pose_file, output_root=OUTPUT_DIR,
                    calibration_file=CALIBRATION_FILE):
     """Reconstruct one image pair, save its results, and return an N x 6 colored cloud."""
     image_dir = Path(image_dir)
-    #%%------------------------Load images and poses------------------------#
+    # ------------------------Load images and poses------------------------#
     with np.load(calibration_file) as calibration:
         camera_matrix = calibration['camera_matrix']
         image_size = tuple(calibration['image_size'])
@@ -189,7 +189,7 @@ def find_3d_points(image_names, image_dir, pose_file, output_root=OUTPUT_DIR,
     if baseline < 1e-6:
         raise ValueError('Choose two different camera positions for triangulation.')
 
-    #%%-----------------------Mask the skull and find features---------------#
+    # -----------------------Mask the skull and find features---------------#
     output_dir = new_output_folder(image_names, output_root)
     print(f'Output folder: {output_dir}')
     masks = [skull_mask(image, cutout) for image, cutout in zip(images, cutouts)]
@@ -214,7 +214,7 @@ def find_3d_points(image_names, image_dir, pose_file, output_root=OUTPUT_DIR,
     points1 = np.float64([keypoints1[match.queryIdx].pt for match in matches])
     points2 = np.float64([keypoints2[match.trainIdx].pt for match in matches])
 
-    #%%--------------------Reject inconsistent matches----------------------#
+    # --------------------Reject inconsistent matches----------------------#
     cv.setRNGSeed(0)
     fundamental, inliers = cv.findFundamentalMat(points1, points2, cv.FM_RANSAC, 2.0, 0.99)
 
@@ -229,7 +229,7 @@ def find_3d_points(image_names, image_dir, pose_file, output_root=OUTPUT_DIR,
     if len(matches) < 2:
         raise RuntimeError('Too few matches survived RANSAC.')
 
-    #%%----------------------Triangulate and check points--------------------#
+    # ----------------------Triangulate and check points--------------------#
     points_4d = cv.triangulatePoints(projections[0], projections[1], points1.T, points2.T)
 
     with np.errstate(divide='ignore', invalid='ignore'):
@@ -246,7 +246,7 @@ def find_3d_points(image_names, image_dir, pose_file, output_root=OUTPUT_DIR,
             np.linalg.norm(rays[0], axis=1) * np.linalg.norm(rays[1], axis=1))
         valid &= np.degrees(np.arccos(np.clip(cosine, -1, 1))) > MIN_ANGLE_DEG
 
-    #%%-----------------------Document results and save point cloud----------#
+    # -----------------------Document results and save point cloud----------#
     create_documentation(images, features, mutual_matches, inliers, output_dir, image_names)
 
     print(f'Mutual matches: {inliers.size}; RANSAC: {len(matches)}; valid 3D points: {valid.sum()}')
