@@ -47,7 +47,26 @@ BA_MAX_NFEV = 100
 
 
 def load_images(image_names, image_dir, pose_file, calibration_file):
-    """Read original photos, cutouts, calibration, and camera-to-base poses."""
+    """Load a same-size image pair, cutouts, calibration, and camera poses.
+
+    Parameters
+    ----------
+    image_names : sequence of str
+        Cutout filenames; their numeric IDs select original images and poses.
+    image_dir, pose_file, calibration_file : path-like
+        Input locations.
+
+    Returns
+    -------
+    images : list of numpy.ndarray
+        Original BGR images.
+    cutouts : list of numpy.ndarray
+        Same-size cutout BGR images.
+    camera_matrix : numpy.ndarray
+        Calibrated intrinsic matrix.
+    poses : numpy.ndarray, shape (2, 4, 4)
+        Camera-to-base homogeneous transforms.
+    """
     # -------------------------Load images and poses-----------------------#
     if NUM_DISPARITIES <= 0 or NUM_DISPARITIES % 16:
         raise ValueError("NUM_DISPARITIES must be a positive multiple of 16.")
@@ -92,7 +111,18 @@ def load_images(image_names, image_dir, pose_file, calibration_file):
 
 
 def load_pair():
-    """Load the two images chosen for a standalone run."""
+    """Load the configured standalone stereo pair.
+
+    Returns
+    -------
+    tuple
+        The four values returned by :func:`load_images` for ``IMAGE_NAMES``.
+
+    Raises
+    ------
+    ValueError
+        If ``IMAGE_NAMES`` does not contain exactly two distinct cutouts.
+    """
     # ----------------------------Select the pair--------------------------#
     if len(IMAGE_NAMES) != 2:
         raise ValueError("Choose exactly two cutout filenames in IMAGE_NAMES.")
@@ -100,7 +130,18 @@ def load_pair():
 
 
 def create_masks(images, cutouts):
-    """Reuse the sparse pipeline's conservative skull masks."""
+    """Create conservative foreground masks for the stereo images.
+
+    Parameters
+    ----------
+    images, cutouts : sequence of numpy.ndarray
+        Matching original and edited images.
+
+    Returns
+    -------
+    list of numpy.ndarray
+        Eroded single-channel masks, one per image.
+    """
     # ----------------------------Mask the skull---------------------------#
     masks = [
         reconstruction.skull_mask(image, cutout)
@@ -112,7 +153,13 @@ def create_masks(images, cutouts):
 
 
 def create_output_folder():
-    """Keep previous runs using images_4_5, images_4_5_v2, and so on."""
+    """Create and report a versioned folder for stereo diagnostics.
+
+    Returns
+    -------
+    pathlib.Path
+        Newly created output directory.
+    """
     # -------------------------Prepare output folder----------------------#
     folder = reconstruction.new_output_folder(IMAGE_NAMES, OUTPUT_DIR)
     print(f"Output folder: {folder}", flush=True)
@@ -120,7 +167,23 @@ def create_output_folder():
 
 
 def rectify_images(images, masks, camera_matrix, poses):
-    """Align the image rows and frame the skulls in a shared virtual camera."""
+    """Rectify a stereo pair and fit both skull masks in one virtual camera.
+
+    Parameters
+    ----------
+    images, masks : sequence of numpy.ndarray
+        Two original BGR images and their foreground masks.
+    camera_matrix : numpy.ndarray, shape (3, 3)
+        Calibrated intrinsic matrix.
+    poses : numpy.ndarray, shape (2, 4, 4)
+        Camera-to-base poses.
+
+    Returns
+    -------
+    rectified, rectified_masks, geometry : tuple
+        Warped images, warped masks, and matrices needed for disparity and
+        reprojection.
+    """
     # ------------------------Calculate relative motion-------------------#
     relative_pose = np.linalg.inv(poses[1]) @ poses[0]  # Camera 1 -> camera 2.
     baseline = np.linalg.norm(relative_pose[:3, 3])
@@ -196,7 +259,22 @@ def rectify_images(images, masks, camera_matrix, poses):
 
 
 def find_disparity(images, geometry):
-    """Match small patches in both directions, returning disparities in pixels."""
+    """Compute left-to-right and right-to-left SGBM disparities.
+
+    Parameters
+    ----------
+    images : sequence of numpy.ndarray
+        Two rectified BGR images.
+    geometry : dict
+        Rectification data containing the virtual-camera ``Q`` matrix.
+
+    Returns
+    -------
+    left, right : numpy.ndarray
+        Fixed-point-corrected disparity maps in pixels for both directions.
+    minimum, right_minimum : int
+        Search-range origins used by the two matchers.
+    """
     # -------------------------Compute dense stereo matches----------------#
     gray = [cv.cvtColor(image, cv.COLOR_BGR2GRAY) for image in images]
     minimum = MIN_DISPARITY
@@ -228,7 +306,14 @@ def find_disparity(images, geometry):
 
 
 def filter_disparity(left, right, masks, minimum, right_minimum):
-    """Keep skull pixels whose left and right matches agree."""
+    """Keep foreground pixels with valid, left-right-consistent matches.
+
+    Returns
+    -------
+    numpy.ndarray
+        Boolean validity mask after disparity-range, foreground, and
+        left-right consistency checks.
+    """
     # --------------------------Check matching consistency-----------------#
     rows, columns = np.indices(left.shape)
     # A left pixel at x matches a right pixel at x - disparity.
@@ -245,7 +330,18 @@ def filter_disparity(left, right, masks, minimum, right_minimum):
 
 
 def create_cloud(disparity, valid, images, geometry):
-    """Convert disparity to depth, then move valid points into Baxter's base frame."""
+    """Reproject valid disparities and transform points to the base frame.
+
+    Returns
+    -------
+    cloud : numpy.ndarray, shape (N, 6)
+        XYZRGB points in Baxter's base frame, with XYZ in meters.
+    valid : numpy.ndarray
+        Updated validity mask after depth and second-camera visibility checks.
+    depth : numpy.ndarray
+        First-camera optical-axis depth in meters, with ``NaN`` for rejected
+        pixels.
+    """
     # -------------------------Reconstruct and check depth-----------------#
     points = cv.reprojectImageTo3D(disparity, geometry["Q"])
     valid = valid & np.isfinite(points).all(axis=2)
@@ -269,7 +365,16 @@ def create_cloud(disparity, valid, images, geometry):
 
 
 def reconstruct_pair(images, masks, camera_matrix, poses):
-    """Run the two-image pipeline and return its 3D points and diagnostics."""
+    """Run rectification, bidirectional matching, filtering, and reprojection.
+
+    Returns
+    -------
+    cloud : numpy.ndarray
+        Colored XYZRGB cloud in Baxter's base frame.
+    diagnostics : dict
+        Rectified images, masks, disparity, validity, depth, geometry, and
+        matcher range values used by documentation and result writers.
+    """
     # ----------------------------Run stereo matching----------------------#
     images, masks, geometry = rectify_images(images, masks, camera_matrix, poses)
     left, right, minimum, right_minimum = find_disparity(images, geometry)
@@ -288,7 +393,12 @@ def reconstruct_pair(images, masks, camera_matrix, poses):
 
 
 def create_documentation(images, masks, disparity, valid, depth, minimum, folder):
-    """Save aligned photos, row guides, masks, disparity, and accepted depth."""
+    """Write optional visual diagnostics for the stereo reconstruction.
+
+    The function returns without writing when ``SAVE_DOCUMENTATION`` is false.
+    Otherwise it saves rectified images, masks, a row-guide composite, and
+    color-mapped disparity and depth previews.
+    """
     # ---------------------------Save diagnostic images--------------------#
     if not SAVE_DOCUMENTATION:
         return
@@ -333,7 +443,13 @@ def create_documentation(images, masks, disparity, valid, depth, minimum, folder
 def save_results(
     cloud, disparity, valid, depth, geometry, minimum, right_minimum, folder
 ):
-    """Save numeric stereo results and an XYZRGB PLY in meters."""
+    """Save numeric stereo arrays, metadata, and the final XYZRGB PLY.
+
+    Raises
+    ------
+    RuntimeError
+        If no valid 3-D points remain after filtering.
+    """
     # --------------------------Save depth and point cloud-----------------#
     np.savez_compressed(
         folder / "stereo_data.npz",
@@ -364,6 +480,7 @@ def save_results(
 
 
 def main():
+    """Run the configured standalone dense stereo reconstruction."""
     images, cutouts, camera_matrix, poses = load_pair()
     masks = create_masks(images, cutouts)
     bundle_result = None

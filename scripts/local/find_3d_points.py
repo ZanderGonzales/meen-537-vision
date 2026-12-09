@@ -60,12 +60,41 @@ At time 1359569366.068
 
 
 def image_number(name):
-    """Find the image number even when the filename includes a label like cropped."""
+    """Extract the first numeric component from an image filename.
+
+    Parameters
+    ----------
+    name : str or pathlib.Path
+        Filename such as ``image_cropped_0004.png``.
+
+    Returns
+    -------
+    int
+        Numeric image identifier.
+
+    Raises
+    ------
+    StopIteration
+        If the stem contains no numeric component.
+    """
     return next(int(part) for part in Path(name).stem.split("_") if part.isdigit())
 
 
 def skull_mask(image, cutout):
-    """Use the cutout to seed a conservative skull mask on the original photo."""
+    """Generate an eroded GrabCut foreground mask from a white cutout.
+
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Original BGR image.
+    cutout : numpy.ndarray
+        Same-size edited image whose near-white pixels identify background.
+
+    Returns
+    -------
+    numpy.ndarray
+        Single-channel ``uint8`` mask with foreground pixels set to 255.
+    """
     # White cutout pixels are background; GrabCut refines the remaining region.
     labels = np.where(np.any(cutout < 250, axis=2), cv.GC_PR_FGD, cv.GC_BGD).astype(
         np.uint8
@@ -86,7 +115,20 @@ def skull_mask(image, cutout):
 
 
 def new_output_folder(image_names=None, parent_dir=None):
-    """Create images_3_4, then images_3_4_v2, images_3_4_v3, and so on."""
+    """Create a versioned folder named for the selected image numbers.
+
+    Parameters
+    ----------
+    image_names : sequence of str or None
+        Names used in the folder suffix; defaults to ``IMAGE_NAMES``.
+    parent_dir : path-like or None
+        Parent output directory; defaults to ``OUTPUT_DIR``.
+
+    Returns
+    -------
+    pathlib.Path
+        Newly created folder, using ``_v2`` and later when necessary.
+    """
     image_names = IMAGE_NAMES if image_names is None else image_names
     parent_dir = OUTPUT_DIR if parent_dir is None else Path(parent_dir)
     numbers = "_".join(str(image_number(name)) for name in image_names)
@@ -102,7 +144,19 @@ def new_output_folder(image_names=None, parent_dir=None):
 
 
 def camera_pose(row):
-    """Convert a CSV endpoint pose into the camera pose in Baxter's base frame."""
+    """Convert one recorded endpoint pose to a camera-to-base transform.
+
+    Parameters
+    ----------
+    row : mapping
+        CSV row containing ``x_m``, ``y_m``, ``z_m`` and quaternion fields
+        ``qx``, ``qy``, ``qz``, and ``qw``.
+
+    Returns
+    -------
+    numpy.ndarray, shape (4, 4)
+        Homogeneous camera pose in Baxter's base frame.
+    """
     quaternion = np.array([float(row[key]) for key in ("qx", "qy", "qz", "qw")])
     x, y, z, w = quaternion / np.linalg.norm(quaternion)
     rotation = np.array(
@@ -122,7 +176,19 @@ def camera_pose(row):
 
 
 def document_sift(images, features, output_dir, image_names=None):
-    """Save every detected SIFT keypoint, including those that did not match."""
+    """Write an annotated image showing every detected SIFT keypoint.
+
+    Parameters
+    ----------
+    images : sequence of numpy.ndarray
+        BGR source images.
+    features : sequence of tuple
+        OpenCV ``(keypoints, descriptors)`` pairs corresponding to ``images``.
+    output_dir : pathlib.Path
+        Destination for keypoint PNG files.
+    image_names : sequence of str or None
+        Names used to label outputs; defaults to ``IMAGE_NAMES``.
+    """
     image_names = IMAGE_NAMES if image_names is None else image_names
     for name, image, (keypoints, _) in zip(image_names, images, features):
         preview = cv.drawKeypoints(
@@ -146,7 +212,23 @@ def document_match(
     filename="matches_mutual.png",
     color=(0, 255, 0),
 ):
-    """Save the supplied matches as connections between the two photos."""
+    """Save a visualization of feature matches between two images.
+
+    Parameters
+    ----------
+    images : sequence of numpy.ndarray
+        Two BGR images.
+    features : sequence of tuple
+        Two OpenCV ``(keypoints, descriptors)`` pairs.
+    matches : sequence
+        OpenCV match objects to draw.
+    output_dir : pathlib.Path
+        Destination directory.
+    filename : str, default="matches_mutual.png"
+        Output filename.
+    color : tuple
+        OpenCV BGR color, or ``(-1, -1, -1, -1)`` for random colors.
+    """
     preview = cv.drawMatches(
         images[0],
         features[0][0],
@@ -162,7 +244,11 @@ def document_match(
 
 
 def document_ransac_full(images, features, matches, inliers, output_dir):
-    """Save RANSAC's retained matches in green and rejected matches in red."""
+    """Save separate visualizations for RANSAC inliers and rejected matches.
+
+    ``inliers`` is interpreted elementwise alongside ``matches``; truthy
+    entries are written in green and false entries in red.
+    """
     accepted = [match for match, keep in zip(matches, inliers) if keep]
     rejected = [match for match, keep in zip(matches, inliers) if not keep]
     document_match(
@@ -174,7 +260,10 @@ def document_ransac_full(images, features, matches, inliers, output_dir):
 
 
 def document_ransac_passed(images, features, matches, inliers, output_dir):
-    """Save only RANSAC's accepted matches, with a random color for each line."""
+    """Save only RANSAC inliers with one random color per match.
+
+    Parameters are the same as :func:`document_ransac_full`.
+    """
     accepted = [match for match, keep in zip(matches, inliers) if keep]
     # OpenCV's -1 color requests a separate random color for each match.
     document_match(
@@ -190,7 +279,17 @@ def document_ransac_passed(images, features, matches, inliers, output_dir):
 def create_documentation(
     images, features, matches, inliers, output_dir, image_names=None
 ):
-    """Save the SIFT, mutual-matching, and RANSAC images for this run."""
+    """Create the enabled SIFT, match, and RANSAC diagnostic images.
+
+    Parameters
+    ----------
+    images, features, matches, inliers : sequence
+        Source images, feature data, candidate matches, and RANSAC flags.
+    output_dir : pathlib.Path
+        Destination directory for visualizations.
+    image_names : sequence of str or None
+        Optional source names for keypoint filenames.
+    """
     if CREATE_SIFT_DOCUMENTATION:
         document_sift(images, features, output_dir, image_names)
     if CREATE_MATCH_DOCUMENTATION:
@@ -202,7 +301,15 @@ def create_documentation(
 
 
 def save_point_cloud(path, cloud):
-    """Save rows of X, Y, Z, red, green, blue in Baxter's base frame (meters)."""
+    """Write an ASCII XYZRGB PLY in Baxter's base frame.
+
+    Parameters
+    ----------
+    path : path-like
+        Output PLY path.
+    cloud : numpy.ndarray, shape (N, 6)
+        Rows containing ``X, Y, Z`` in meters followed by integer RGB values.
+    """
     header = (
         f"ply\nformat ascii 1.0\ncomment Baxter base frame; meters\nelement vertex {len(cloud)}\n"
         "property float x\nproperty float y\nproperty float z\n"
@@ -219,7 +326,27 @@ def find_3d_points(
     calibration_file=CALIBRATION_FILE,
     camera_poses_by_original=None,
 ):
-    """Reconstruct one image pair, save its results, and return an N x 6 colored cloud."""
+    """Reconstruct one image pair with SIFT, RANSAC, and triangulation.
+
+    Parameters
+    ----------
+    image_names : sequence of str
+        Two cutout filenames.
+    image_dir, pose_file, output_root, calibration_file : path-like
+        Input and output locations.
+    camera_poses_by_original : mapping or None
+        Optional refined camera-to-base poses keyed by original image name.
+
+    Returns
+    -------
+    numpy.ndarray, shape (N, 6)
+        Colored XYZRGB points in Baxter's base frame.
+
+    Raises
+    ------
+    FileNotFoundError, ValueError, RuntimeError
+        If inputs are missing, inconsistent, or do not yield valid geometry.
+    """
     image_dir = Path(image_dir)
     # ------------------------Load images and poses------------------------#
     with np.load(calibration_file) as calibration:
@@ -358,6 +485,7 @@ def find_3d_points(
 
 
 def main():
+    """Run the configured two-image sparse reconstruction workflow."""
     find_3d_points(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, OUTPUT_DIR, CALIBRATION_FILE)
 
 

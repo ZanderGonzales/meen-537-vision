@@ -43,6 +43,14 @@ DEFAULT_CALIBRATION_FILE = PROJECT_ROOT / "data" / "camera_calibration.npz"
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse paths and projection options for image undistortion.
+
+    Returns
+    -------
+    argparse.Namespace
+        Parsed input/output paths, calibration path, projection balance, and
+        flags controlling optimized projection and ROI cropping.
+    """
     parser = argparse.ArgumentParser(
         description="Undistort images using saved camera calibration parameters."
     )
@@ -90,7 +98,23 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    """Load calibration parameters and undistort every image in the input folder."""
+    """Undistort each supported image using a saved camera calibration.
+
+    The calibration archive supplies the intrinsic matrix, distortion
+    coefficients, and expected image size. Every image is checked against that
+    size, undistorted with either the original or optimized projection, and
+    written under the same filename in the output directory.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no input images exist or the calibration archive is missing.
+    ValueError
+        If ``alpha`` is outside ``[0, 1]`` or an image size differs from the
+        calibration size.
+    OSError
+        If an undistorted image cannot be written.
+    """
     args = parse_args()
     if not 0.0 <= args.alpha <= 1.0:
         raise ValueError("--alpha must be between 0 and 1.")
@@ -174,7 +198,24 @@ def main() -> None:
 
 
 def npz_file(path: Path) -> np.lib.npyio.NpzFile:
-    """Load a calibration archive with a clear missing-file error."""
+    """Open a calibration archive after checking that it exists.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Path to the ``.npz`` calibration archive.
+
+    Returns
+    -------
+    numpy.lib.npyio.NpzFile
+        Lazily loaded NumPy archive; callers should use it as a context
+        manager.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``path`` is not an existing file.
+    """
     if not path.is_file():
         raise FileNotFoundError(
             f"Calibration file not found: {path}. " "Run calibrate_camera.py first."

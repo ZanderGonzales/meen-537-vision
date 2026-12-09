@@ -31,7 +31,13 @@ VOXEL_SIZE_M = 0.002  # Keep one point per 2 mm cube across views; 0 disables th
 
 
 def find_images():
-    """Find each numbered photo's cutout and check the batch settings."""
+    """Validate depth-agreement settings and locate at least three views.
+
+    Returns
+    -------
+    list of str
+        Cutout filenames returned by :func:`create_dense_cloud.find_images`.
+    """
     # --------------------------Find images and cutouts--------------------#
     if PIXEL_BIN_SIZE < 1 or MIN_AGREEING_PAIRS < 2:
         raise ValueError(
@@ -43,7 +49,22 @@ def find_images():
 
 
 def project_depth(cloud, view, camera_matrix):
-    """Project a pair's points onto one of its original photos."""
+    """Project base-frame cloud points into one original view's depth grid.
+
+    Parameters
+    ----------
+    cloud : numpy.ndarray, shape (N, 6)
+        XYZRGB points in Baxter's base frame.
+    view : tuple
+        ``(image, mask, camera_pose)`` for the target view.
+    camera_matrix : numpy.ndarray
+        Original camera intrinsic matrix.
+
+    Returns
+    -------
+    numpy.ndarray
+        Pixel-binned depth map in meters; empty cells contain ``NaN``.
+    """
     # -------------------------Find depth at each pixel cell---------------#
     _, mask, pose = view
     height, width = mask.shape
@@ -74,7 +95,13 @@ def project_depth(cloud, view, camera_matrix):
 
 
 def project_pair_clouds(clouds_by_pair, views, camera_matrix):
-    """Record each pair's depth in both of its source photos."""
+    """Project every pair cloud into both source-view depth maps.
+
+    Returns
+    -------
+    dict
+        View name mapped to a list of depth maps contributed by its pairs.
+    """
     # --------------------------Project each pair cloud--------------------#
     depths_by_view = {name: [] for name in views}
     for pair, cloud in clouds_by_pair.items():
@@ -86,7 +113,21 @@ def project_pair_clouds(clouds_by_pair, views, camera_matrix):
 
 
 def find_agreeing_depths(depth_maps):
-    """Average the largest group of agreeing depths at each image cell."""
+    """Select the best unambiguous agreeing-depth group per image cell.
+
+    Parameters
+    ----------
+    depth_maps : sequence of numpy.ndarray
+        Same-shaped maps in meters, with ``NaN`` for missing samples.
+
+    Returns
+    -------
+    best_depth : numpy.ndarray
+        Mean depth of the strongest group, or ``NaN`` when support is too low
+        or equally supported surfaces conflict.
+    compared : int
+        Number of cells observed by at least ``MIN_AGREEING_PAIRS`` maps.
+    """
     # ---------------------------Check depth agreement---------------------#
     depths = np.sort(np.stack(depth_maps), axis=0)  # Missing depths (NaN) sort last.
     best_count = np.zeros(depths.shape[1:], dtype=int)
@@ -118,7 +159,14 @@ def find_agreeing_depths(depth_maps):
 
 
 def depth_to_cloud(depth, view, camera_matrix):
-    """Turn agreed depths into colored points in Baxter's base frame."""
+    """Convert agreed depth cells into colored Baxter-base points.
+
+    Returns
+    -------
+    numpy.ndarray, shape (N, 6)
+        XYZRGB points with metric coordinates and RGB colors sampled from the
+        original image.
+    """
     # --------------------------Reconstruct agreed depths------------------#
     image, mask, pose = view
     rows, columns = np.where(np.isfinite(depth))
@@ -136,7 +184,16 @@ def depth_to_cloud(depth, view, camera_matrix):
 
 
 def validate_views(depths_by_view, views, camera_matrix):
-    """Compare pairs sharing each photo and collect their agreed points."""
+    """Compare shared-view depth maps and collect agreed point clouds.
+
+    Returns
+    -------
+    clouds : list of numpy.ndarray
+        Per-view XYZRGB clouds containing only agreed depths.
+    results : list of tuple
+        Rows containing view name, contributing pair count, comparable cell
+        count, and accepted point count.
+    """
     # ---------------------------Validate each view------------------------#
     clouds, results = [], []
     for name, maps in depths_by_view.items():
@@ -154,7 +211,13 @@ def validate_views(depths_by_view, views, camera_matrix):
 
 
 def save_results(cloud, pair_results, view_results, folder):
-    """Save the validation counts and the final cloud for CloudCompare."""
+    """Write pair/view reports and save the validated cloud as a PLY file.
+
+    Raises
+    ------
+    RuntimeError
+        If the shared-view validation rejects every point.
+    """
     # ---------------------------Save reports and cloud--------------------#
     dense.save_pair_results(pair_results, folder)
     with (folder / "view_results.csv").open("w", newline="") as file:
@@ -174,6 +237,7 @@ def save_results(cloud, pair_results, view_results, folder):
 
 
 def main():
+    """Run multi-pair stereo validation and save its agreed cloud."""
     image_names = find_images()
     pairs = dense.create_pairs(image_names, NEIGHBOR_COUNT)
     views, camera_matrix = dense.load_views(

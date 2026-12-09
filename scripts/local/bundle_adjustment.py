@@ -26,7 +26,29 @@ Array = np.ndarray
 
 @dataclass(frozen=True)
 class BundleAdjustmentResult:
-    """Optimized values and solver diagnostics."""
+    """Store optimized reconstruction values and solver diagnostics.
+
+    Attributes
+    ----------
+    points_3d : numpy.ndarray
+        Refined landmark coordinates in the Baxter base frame, with shape
+        ``(point_count, 3)`` and distances in meters.
+    camera_poses : numpy.ndarray
+        Refined camera-to-base homogeneous transforms with shape
+        ``(camera_count, 4, 4)``.
+    initial_cost, final_cost : float
+        Half the squared residual cost before and after optimization. Pose
+        prior residuals are included when pose optimization is enabled.
+    success : bool
+        Whether SciPy reported a successful termination.
+    message : str
+        Human-readable termination message returned by SciPy.
+    nfev : int
+        Number of objective evaluations performed by the solver.
+    reprojection_errors_px : numpy.ndarray
+        Euclidean pixel error for each observation, with shape
+        ``(observation_count,)``.
+    """
 
     points_3d: Array
     camera_poses: Array
@@ -40,7 +62,20 @@ class BundleAdjustmentResult:
 
 @dataclass(frozen=True)
 class MultiViewResult:
-    """Bundle-adjustment output plus the observations used to obtain it."""
+    """Bundle-adjustment output together with its feature observations.
+
+    Attributes
+    ----------
+    optimization : BundleAdjustmentResult
+        Refined points, poses, costs, and reprojection diagnostics.
+    observations : numpy.ndarray
+        Observation rows ``(point_index, camera_index, u, v)`` used by the
+        optimizer, with pixel coordinates in the original image frames.
+    track_count : int
+        Number of triangulated feature tracks retained for optimization.
+    feature_count : int
+        Total number of SIFT keypoints detected across all input images.
+    """
 
     optimization: BundleAdjustmentResult
     observations: Array
@@ -54,7 +89,31 @@ def _validate_inputs(
     camera_poses: Array,
     camera_matrix: Array,
 ) -> tuple[Array, Array, Array, Array]:
-    """Validate and normalize the arrays used by the optimizer."""
+    """Validate optimizer inputs and convert them to finite float arrays.
+
+    Parameters
+    ----------
+    points_3d : array_like, shape (P, 3)
+        Initial landmark coordinates in the Baxter base frame.
+    observations : array_like, shape (O, 4)
+        Rows containing a point index, camera index, and observed ``(u, v)``
+        pixel coordinates.
+    camera_poses : array_like, shape (C, 4, 4)
+        Camera-to-base homogeneous transforms.
+    camera_matrix : array_like, shape (3, 3)
+        Fixed camera intrinsic matrix.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The four inputs converted to ``float64`` arrays.
+
+    Raises
+    ------
+    ValueError
+        If an array has the wrong shape, contains non-finite values, is empty,
+        or contains non-integral or out-of-range indices.
+    """
     points_3d = np.asarray(points_3d, dtype=np.float64)
     observations = np.asarray(observations, dtype=np.float64)
     camera_poses = np.asarray(camera_poses, dtype=np.float64)
@@ -91,7 +150,21 @@ def _validate_inputs(
 
 
 def _apply_pose_correction(pose: Array, correction: Array) -> Array:
-    """Apply a base-frame SE(3) correction to a camera-to-base pose."""
+    """Left-multiply a camera-to-base pose by an SE(3) correction.
+
+    Parameters
+    ----------
+    pose : numpy.ndarray, shape (4, 4)
+        Camera-to-base homogeneous transform.
+    correction : numpy.ndarray, shape (6,)
+        Rodrigues rotation vector in radians followed by a translation in
+        meters, both expressed in the base frame.
+
+    Returns
+    -------
+    numpy.ndarray
+        Corrected homogeneous transform with shape ``(4, 4)``.
+    """
     rotation, _ = cv.Rodrigues(correction[:3])
     corrected = np.eye(4, dtype=np.float64)
     corrected[:3, :3] = rotation
@@ -102,7 +175,22 @@ def _apply_pose_correction(pose: Array, correction: Array) -> Array:
 def _triangulate_track(
     observations: Sequence[tuple[int, Array]], projections: Sequence[Array]
 ) -> Array | None:
-    """Triangulate one track with a linear multi-view DLT solve."""
+    """Triangulate one feature track with a linear multi-view DLT solve.
+
+    Parameters
+    ----------
+    observations : sequence of tuple
+        ``(camera_index, pixel)`` pairs, where each pixel is a two-element
+        array containing ``(u, v)`` coordinates.
+    projections : sequence of numpy.ndarray
+        Camera projection matrices ``K @ [R | t]`` indexed by camera.
+
+    Returns
+    -------
+    numpy.ndarray or None
+        The Euclidean 3-D point in the base frame, or ``None`` when the
+        homogeneous solution is at infinity or non-finite.
+    """
     rows = []
     for camera_index, pixel in observations:
         projection = projections[camera_index]
@@ -122,7 +210,25 @@ def _union_find_tracks(
     feature_count: int,
     pair_matches: Sequence[tuple[int, int, Sequence[tuple[int, int]]]],
 ) -> list[list[tuple[int, int]]]:
-    """Turn verified pair matches into feature tracks with no image conflicts."""
+    """Merge verified pair matches into conflict-free multi-view tracks.
+
+    Parameters
+    ----------
+    camera_count : int
+        Number of images represented by the feature nodes.
+    feature_count : int
+        Number of feature slots allocated per image.
+    pair_matches : sequence of tuple
+        Tuples ``(first_camera, second_camera, matches)`` whose match pairs
+        contain feature indices in the two corresponding images.
+
+    Returns
+    -------
+    list of list of tuple
+        Tracks represented as ``(camera_index, feature_index)`` pairs. A
+        component is omitted when it contains more than one feature from the
+        same camera or appears in fewer than two cameras.
+    """
     nodes = [(camera_index, feature_index)
              for camera_index in range(camera_count)
              for feature_index in range(feature_count)]
@@ -172,9 +278,46 @@ def refine_from_images(
 ) -> MultiViewResult:
     """Detect, track, triangulate, and bundle-adjust sparse image features.
 
-    ``camera_poses`` must be camera-to-base transforms.  ``pair_indices``
-    selects the overlapping view pairs to match, for example ``[(0, 1), (1, 2)]``.
-    The returned poses can be passed to the dense stereo pipeline.
+    Parameters
+    ----------
+    images : sequence of numpy.ndarray
+        BGR images with matching dimensions. SIFT features are detected in
+        grayscale versions of these images.
+    masks : sequence of numpy.ndarray
+        Single-channel masks selecting pixels eligible for feature detection.
+    camera_poses : array_like, shape (C, 4, 4)
+        Camera-to-base homogeneous transforms.
+    camera_matrix : array_like, shape (3, 3)
+        Shared camera intrinsic matrix.
+    pair_indices : sequence of tuple of int
+        Image-index pairs to match, such as ``[(0, 1), (1, 2)]``.
+    optimize_poses : bool, default=True
+        Whether to refine camera poses in addition to 3-D points.
+    pose_prior_sigma : tuple of float or None, default=(0.01, 0.002)
+        Rotation and translation standard deviations for pose priors.
+    max_points : int or None, default=500
+        Maximum number of tracks retained after matching. ``None`` keeps all.
+    max_nfev : int, default=100
+        Maximum nonlinear least-squares evaluations.
+
+    Returns
+    -------
+    MultiViewResult
+        Triangulated observations and the refined points and poses.
+
+    Raises
+    ------
+    ValueError
+        If the image, mask, or pose counts are inconsistent, or a parameter
+        is invalid.
+    RuntimeError
+        If matching, tracking, or front-facing triangulation produces no
+        usable observations.
+
+    Notes
+    -----
+    Input poses use the camera-to-base convention. Returned poses can be
+    passed directly to the dense stereo pipeline.
     """
     if len(images) != len(masks) or len(images) != len(camera_poses):
         raise ValueError("images, masks, and camera_poses must have equal lengths.")
@@ -287,7 +430,27 @@ def _project(
     camera_poses: Array,
     camera_matrix: Array,
 ) -> tuple[Array, Array]:
-    """Project observed points into their corresponding camera images."""
+    """Project each observed base-frame point into its camera image.
+
+    Parameters
+    ----------
+    points_3d : numpy.ndarray, shape (P, 3)
+        Landmark coordinates in the base frame.
+    observations : numpy.ndarray, shape (O, 4)
+        Rows ``(point_index, camera_index, u, v)`` identifying the point and
+        camera for each observation.
+    camera_poses : numpy.ndarray, shape (C, 4, 4)
+        Camera-to-base homogeneous transforms.
+    camera_matrix : numpy.ndarray, shape (3, 3)
+        Camera intrinsic matrix.
+
+    Returns
+    -------
+    projected : numpy.ndarray, shape (O, 2)
+        Projected pixel coordinates.
+    depths : numpy.ndarray, shape (O,)
+        Optical-axis depths before perspective division.
+    """
     point_indices = observations[:, 0].astype(np.int64)
     camera_indices = observations[:, 1].astype(np.int64)
     base_points = points_3d[point_indices]
@@ -314,7 +477,27 @@ def _unpack(
     optimize_poses: bool,
     pose_camera_indices: Sequence[int],
 ) -> tuple[Array, Array]:
-    """Convert the solver vector back into points and camera poses."""
+    """Decode a nonlinear solver vector into points and camera poses.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Flattened point coordinates followed, when enabled, by six-parameter
+        corrections for each optimized camera.
+    initial_points : numpy.ndarray
+        Point array defining the leading segment length.
+    initial_poses : numpy.ndarray
+        Unmodified camera poses used as the correction base.
+    optimize_poses : bool
+        Whether pose corrections are present in ``values``.
+    pose_camera_indices : sequence of int
+        Camera indices corresponding to the correction blocks.
+
+    Returns
+    -------
+    points, poses : tuple of numpy.ndarray
+        Decoded points and camera-to-base poses.
+    """
     point_count = len(initial_points)
     points = values[: point_count * 3].reshape((-1, 3))
     poses = initial_poses.copy()
@@ -340,22 +523,45 @@ def bundle_adjust(
     max_nfev: int = 100,
     loss: str = "soft_l1",
 ) -> BundleAdjustmentResult:
-    """Minimize multi-view reprojection error.
+    """Minimize multi-view reprojection error with optional pose refinement.
 
-    Args:
-        points_3d: Initial Baxter-base points, shape ``(P, 3)``.
-        observations: Rows ``(point_index, camera_index, u, v)``.
-        camera_poses: Camera-to-Baxter transforms, shape ``(C, 4, 4)``.
-        camera_matrix: Fixed intrinsic matrix ``K``.
-        optimize_poses: Also refine cameras 1..C-1. Camera 0 is anchored.
-        pose_prior_sigma: ``(rotation_radians, translation_meters)`` for pose
-            corrections. Set to ``None`` only when no pose prior is desired.
-        max_nfev: Maximum nonlinear solver evaluations.
-        loss: SciPy robust loss; ``"linear"`` gives ordinary least squares.
+    Parameters
+    ----------
+    points_3d : array_like, shape (P, 3)
+        Initial landmark coordinates in the Baxter base frame.
+    observations : array_like, shape (O, 4)
+        Rows ``(point_index, camera_index, u, v)``.
+    camera_poses : array_like, shape (C, 4, 4)
+        Camera-to-Baxter homogeneous transforms.
+    camera_matrix : array_like, shape (3, 3)
+        Fixed intrinsic matrix ``K``.
+    optimize_poses : bool, default=False
+        Refine cameras 1 through ``C - 1`` while anchoring camera 0.
+    pose_prior_sigma : tuple of float or None, default=(0.01, 0.002)
+        Rotation standard deviation in radians and translation standard
+        deviation in meters for pose corrections. ``None`` disables priors.
+    max_nfev : int, default=100
+        Maximum nonlinear solver evaluations.
+    loss : str, default="soft_l1"
+        Loss function passed to :func:`scipy.optimize.least_squares`.
+        ``"linear"`` produces ordinary least squares.
 
-    Returns:
-        A :class:`BundleAdjustmentResult` containing refined points, poses, and
-        per-observation reprojection errors.
+    Returns
+    -------
+    BundleAdjustmentResult
+        Refined points and poses, solver status, costs, and pixel errors.
+
+    Raises
+    ------
+    ValueError
+        If an input is malformed or an optimization parameter is invalid.
+    RuntimeError
+        If the optimized points produce non-finite camera depths.
+
+    Notes
+    -----
+    The residual vector contains two pixel residuals per observation and,
+    when requested, normalized pose-prior residuals.
     """
     points, observations, poses, camera_matrix = _validate_inputs(
         points_3d, observations, camera_poses, camera_matrix

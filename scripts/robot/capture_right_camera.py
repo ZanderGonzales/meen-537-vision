@@ -25,11 +25,6 @@ The ROS packages used by this script (including ``rospy``, ``cv_bridge``,
 ``sensor_msgs``, and ``baxter_interface``) must be provided by the compatible
 Baxter ROS workspace. They should not be installed only in a standalone
 Python virtual environment.
-    position = pose["position"]
-    orientation = pose["orientation"]
-    image_file = "image_{:04d}.png".format(sample_number)
-    image_path = os.path.join(directory, image_file)
-    if not cv2.imwrite(image_path
 """
 
 from __future__ import print_function
@@ -78,8 +73,10 @@ def output_directory():
     directory distinct. The returned directory is created before this function
     returns.
 
-    Returns:
-        str: The path to the newly created capture directory.
+    Returns
+    -------
+    str
+        Path to the newly created capture directory.
     """
     base_directory = os.environ.get(
         "BAXTER_CAPTURE_DIR",
@@ -103,22 +100,33 @@ def capture_sample(limb, bridge, sample_number, directory, writer):
     read after the image message is received, so the robot should remain
     stationary during capture.
 
-    Args:
-        limb: Baxter right-limb interface used to read ``endpoint_pose()``.
-        bridge: ``CvBridge`` instance used to convert the ROS image message.
-        sample_number: One-based sample number used in the image filename and
-            CSV row.
-        directory: Existing directory where the PNG image will be written.
-        writer: ``csv.DictWriter`` configured with ``CSV_FIELDS``.
+    Parameters
+    ----------
+    limb : baxter_interface.Limb
+        Right-limb interface used to read ``endpoint_pose()``.
+    bridge : cv_bridge.CvBridge
+        Converter for ROS image messages.
+    sample_number : int
+        One-based number used in the image filename and CSV row.
+    directory : str
+        Existing directory where the PNG image is written.
+    writer : csv.DictWriter
+        Writer configured with ``CSV_FIELDS``.
 
-    Returns:
-        tuple: The image filename, position object, and orientation object
-        returned by Baxter's endpoint pose.
+    Returns
+    -------
+    tuple
+        Image filename, endpoint position object, and endpoint orientation
+        object returned by Baxter.
 
-    Raises:
-        rospy.ROSException: If no camera message arrives within ten seconds.
-        CvBridgeError: If the ROS image cannot be converted to OpenCV format.
-        IOError: If OpenCV cannot write the captured image.
+    Raises
+    ------
+    rospy.ROSException
+        If no camera message arrives within ten seconds.
+    CvBridgeError
+        If the ROS image cannot be converted to OpenCV format.
+    IOError
+        If OpenCV cannot write the captured image.
     """
     image_message = rospy.wait_for_message(IMAGE_TOPIC, Image, timeout=10.0)
     try:
@@ -160,6 +168,13 @@ def main():
     Captures continue until the operator enters ``q``, ROS shuts down, or an
     exception interrupts the run. The camera is closed in all cases after it
     has been opened.
+
+    Raises
+    ------
+    rospy.ROSException
+        If ROS initialization or camera communication fails.
+    IOError
+        If a captured image cannot be written.
     """
     rospy.init_node("capture_right_camera")
     directory = output_directory()

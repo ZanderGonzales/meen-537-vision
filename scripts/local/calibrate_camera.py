@@ -35,6 +35,14 @@ DEFAULT_OUTPUT_FILE = PROJECT_ROOT / "data" / "camera_calibration.npz"
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse command-line options for checkerboard calibration.
+
+    Returns
+    -------
+    argparse.Namespace
+        Parsed input directory, output archive, checkerboard dimensions,
+        square size, and display flag.
+    """
     parser = argparse.ArgumentParser(
         description="Calibrate a camera using checkerboard images."
     )
@@ -67,7 +75,22 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    """Find checkerboard corners, calibrate the camera, and save its parameters."""
+    """Calibrate the camera from all usable checkerboard images.
+
+    The function detects and refines inner checkerboard corners, verifies that
+    all readable images share one size, calls :func:`cv2.calibrateCamera`, and
+    writes the intrinsic matrix, distortion coefficients, image size, board
+    geometry, square size, and RMS error to the requested ``.npz`` archive.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the input directory contains no supported image files.
+    RuntimeError
+        If fewer than three calibration images can be used.
+    ValueError
+        If readable images have inconsistent dimensions.
+    """
     args = parse_args()
     board_size = (args.columns, args.rows)
     image_paths = sorted(

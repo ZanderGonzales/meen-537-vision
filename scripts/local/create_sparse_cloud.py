@@ -37,7 +37,21 @@ BA_MAX_NFEV = 100
 
 
 def find_images():
-    """Return cutout filenames in capture order after checking originals and poses."""
+    """Validate the sparse-cloud input set and return cutouts in capture order.
+
+    Returns
+    -------
+    list of str
+        Cutout filenames corresponding to the numbered originals in
+        ``IMAGE_DIR``.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the image directory or a required cutout is missing.
+    ValueError
+        If there are too few originals, duplicate cutouts, or missing poses.
+    """
     if not IMAGE_DIR.is_dir():
         raise FileNotFoundError(f"Image folder not found: {IMAGE_DIR}")
     # Only image_0001.png-style originals; edited copies supply their masks.
@@ -71,7 +85,18 @@ def find_images():
 
 
 def create_pairs(image_names):
-    """Select neighboring views; the reconstruction filters check their matches."""
+    """Create neighboring image pairs for sparse reconstruction.
+
+    Parameters
+    ----------
+    image_names : sequence of str
+        Cutout filenames in capture order.
+
+    Returns
+    -------
+    list of tuple of str
+        Each image paired with up to ``NEIGHBOR_COUNT`` later images.
+    """
     pairs = []
     for first_index, first_image in enumerate(image_names):
         last_index = min(first_index + NEIGHBOR_COUNT + 1, len(image_names))
@@ -81,7 +106,13 @@ def create_pairs(image_names):
 
 
 def new_output_folder():
-    """Preserve previous runs by adding _v2, _v3, and so on when needed."""
+    """Create a versioned output directory without overwriting prior runs.
+
+    Returns
+    -------
+    pathlib.Path
+        Newly created ``OUTPUT_DIR`` or its next available ``_vN`` variant.
+    """
     version = 1
     while True:
         suffix = "" if version == 1 else f"_v{version}"
@@ -97,7 +128,23 @@ def new_output_folder():
 
 
 def refine_camera_poses(image_names, pairs):
-    """Use sparse multi-view tracks to refine the recorded camera poses."""
+    """Estimate a shared pose refinement from sparse multi-view tracks.
+
+    Parameters
+    ----------
+    image_names : sequence of str
+        Cutout filenames defining camera order.
+    pairs : sequence of tuple of str
+        Neighboring pairs whose verified features form tracks.
+
+    Returns
+    -------
+    refined : dict
+        Original numbered image filenames mapped to refined camera-to-base
+        transforms.
+    result : bundle_adjustment.MultiViewResult
+        Optimizer output and the observations used to obtain it.
+    """
     images, cutouts, camera_matrix, poses = stereo.load_images(
         image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
     )
@@ -127,7 +174,24 @@ def refine_camera_poses(image_names, pairs):
 
 
 def run_pairs(pairs, output_dir, camera_poses_by_original=None):
-    """Run the existing two-image pipeline, recording pairs with no usable points."""
+    """Reconstruct each pair and record successful and skipped runs.
+
+    Parameters
+    ----------
+    pairs : sequence of tuple of str
+        Image pairs to process.
+    output_dir : pathlib.Path
+        Root for per-pair diagnostics.
+    camera_poses_by_original : dict or None
+        Optional refined poses keyed by numbered original filename.
+
+    Returns
+    -------
+    clouds : list of numpy.ndarray
+        Colored clouds from successful pairs.
+    results : list of tuple
+        CSV-ready pair, point-count, and status rows.
+    """
     clouds, results = [], []
     for index, pair in enumerate(pairs, start=1):
         print(f"\nPair {index}/{len(pairs)}: {pair[0]} + {pair[1]}", flush=True)
@@ -151,7 +215,18 @@ def run_pairs(pairs, output_dir, camera_poses_by_original=None):
 
 
 def combine_clouds(clouds):
-    """Stack points already in Baxter's base frame, then reduce spatial duplicates."""
+    """Merge colored base-frame clouds and optionally remove voxel duplicates.
+
+    Parameters
+    ----------
+    clouds : sequence of numpy.ndarray
+        Arrays with columns ``X, Y, Z, R, G, B``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Merged colored cloud after applying the configured voxel size.
+    """
     cloud = np.vstack(clouds)  # Each row contains X, Y, Z, red, green, blue.
     if VOXEL_SIZE_M > 0:
         cells = np.floor(cloud[:, :3] / VOXEL_SIZE_M).astype(np.int64)
@@ -161,6 +236,7 @@ def combine_clouds(clouds):
 
 
 def main():
+    """Build and save a sparse cloud from neighboring captured views."""
     if NEIGHBOR_COUNT < 1:
         raise ValueError("NEIGHBOR_COUNT must be at least 1.")
     image_names = find_images()
