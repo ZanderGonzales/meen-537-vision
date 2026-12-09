@@ -18,9 +18,9 @@ import find_3d_points as reconstruction
 # ------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE_NAMES = ("image_cropped_0005.png", "image_cropped_0006.png")
-IMAGE_DIR = ROOT / "data/skull_undistorted_2"
-POSE_FILE = ROOT / "data/skull_distorted_2/poses.csv"
+IMAGE_NAMES = ("image_cropped_0006.png", "image_cropped_0007.png")
+IMAGE_DIR = ROOT / "data/engine_undistorted"
+POSE_FILE = ROOT / "data/engine_distorted/poses.csv"
 CALIBRATION_FILE = ROOT / "data/camera_calibration.npz"
 OUTPUT_DIR = ROOT / "output/stereo_points"
 # The endpoint-to-camera transform is maintained in find_3d_points.py.
@@ -35,7 +35,7 @@ SPECKLE_SIZE = 50  # Remove small, isolated disparity regions; 0 disables this f
 SPECKLE_RANGE = 2  # Allowed disparity variation within a speckle region, in pixels.
 MAX_LR_ERROR_PX = 1.5  # Maximum disagreement between left and right matching.
 MIN_DEPTH_M = 0.05  # Accepted Z range in the ORIGINAL first-camera frame.
-MAX_DEPTH_M = 0.4
+MAX_DEPTH_M = 0.30
 RECTIFIED_MARGIN = 0.08  # Fraction of the frame left around the rectified skulls.
 SAVE_DOCUMENTATION = True
 GUIDE_SPACING_PX = 80

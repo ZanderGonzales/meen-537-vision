@@ -19,7 +19,7 @@ from find_3d_points import image_number, save_point_cloud
 IMAGE_DIR = stereo.IMAGE_DIR
 POSE_FILE = stereo.POSE_FILE  # CSV from the capture that produced these photos.
 CALIBRATION_FILE = stereo.CALIBRATION_FILE
-OUTPUT_DIR = stereo.ROOT / "output/stereo_points" / f"dense_{IMAGE_DIR.name}"
+OUTPUT_DIR = stereo.ROOT / "output/dense_clouds" / f"dense_{IMAGE_DIR.name}"
 
 NEIGHBOR_COUNT = 2  # Pair each photo with the next two photos in capture order.
 VOXEL_SIZE_M = 0.0  # Keep every point; a positive size keeps one point per cube.
