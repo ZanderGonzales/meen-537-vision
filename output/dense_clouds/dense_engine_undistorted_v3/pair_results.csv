@@ -1,0 +1,60 @@
+image_1,image_2,stereo_points,status
+image_cropped_0001.png,image_cropped_0002.png,45831,ok
+image_cropped_0001.png,image_cropped_0003.png,20049,ok
+image_cropped_0002.png,image_cropped_0003.png,29125,ok
+image_cropped_0002.png,image_cropped_0004.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0003.png,image_cropped_0004.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0003.png,image_cropped_0005.png,27183,ok
+image_cropped_0004.png,image_cropped_0005.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0004.png,image_cropped_0006.png,2517,ok
+image_cropped_0005.png,image_cropped_0006.png,2801,ok
+image_cropped_0005.png,image_cropped_0007.png,2143,ok
+image_cropped_0006.png,image_cropped_0007.png,26108,ok
+image_cropped_0006.png,image_cropped_0008.png,5797,ok
+image_cropped_0007.png,image_cropped_0008.png,13019,ok
+image_cropped_0007.png,image_cropped_0009.png,15152,ok
+image_cropped_0008.png,image_cropped_0009.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0008.png,image_cropped_0010.png,16265,ok
+image_cropped_0009.png,image_cropped_0010.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0009.png,image_cropped_0011.png,7142,ok
+image_cropped_0010.png,image_cropped_0011.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0010.png,image_cropped_0012.png,4276,ok
+image_cropped_0011.png,image_cropped_0012.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0011.png,image_cropped_0013.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0012.png,image_cropped_0013.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0012.png,image_cropped_0014.png,4007,ok
+image_cropped_0013.png,image_cropped_0014.png,7899,ok
+image_cropped_0013.png,image_cropped_0015.png,1031,ok
+image_cropped_0014.png,image_cropped_0015.png,5137,ok
+image_cropped_0014.png,image_cropped_0016.png,2101,ok
+image_cropped_0015.png,image_cropped_0016.png,2130,ok
+image_cropped_0015.png,image_cropped_0017.png,0,No valid stereo points
+image_cropped_0016.png,image_cropped_0017.png,1628,ok
+image_cropped_0016.png,image_cropped_0018.png,683,ok
+image_cropped_0017.png,image_cropped_0018.png,708,ok
+image_cropped_0017.png,image_cropped_0019.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0018.png,image_cropped_0019.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0018.png,image_cropped_0020.png,0,No valid stereo points
+image_cropped_0019.png,image_cropped_0020.png,135,ok
+image_cropped_0019.png,image_cropped_0021.png,40,ok
+image_cropped_0020.png,image_cropped_0021.png,140,ok
+image_cropped_0020.png,image_cropped_0022.png,217,ok
+image_cropped_0021.png,image_cropped_0022.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0021.png,image_cropped_0023.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0022.png,image_cropped_0023.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0022.png,image_cropped_0024.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0023.png,image_cropped_0024.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0023.png,image_cropped_0025.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0024.png,image_cropped_0025.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0024.png,image_cropped_0026.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0025.png,image_cropped_0026.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0025.png,image_cropped_0027.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0026.png,image_cropped_0027.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0026.png,image_cropped_0028.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0027.png,image_cropped_0028.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0027.png,image_cropped_0029.png,0,Rectification turns part of the skull behind the camera. Choose closer views.
+image_cropped_0028.png,image_cropped_0029.png,20893,ok
+image_cropped_0028.png,image_cropped_0030.png,4731,ok
+image_cropped_0029.png,image_cropped_0030.png,4516,ok
+image_cropped_0029.png,image_cropped_0031.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0030.png,image_cropped_0031.png,0,This pair rectifies vertically. Choose views with more sideways motion.

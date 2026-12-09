@@ -1,0 +1,13 @@
+ply
+format ascii 1.0
+comment Baxter base frame; meters
+element vertex 2
+property float x
+property float y
+property float z
+property uchar red
+property uchar green
+property uchar blue
+end_header
+0.576502 -0.661145 0.141257 40 36 35
+0.539423 -0.680309 0.107735 254 252 221

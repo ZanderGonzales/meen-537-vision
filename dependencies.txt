@@ -5,3 +5,4 @@
 # here because they are not installed reliably with pip.
 numpy>=1.23,<3
 opencv-python>=4.8,<5
+scipy>=1.10,<2
