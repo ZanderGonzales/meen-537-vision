@@ -7,6 +7,7 @@ Camera transforms and reusable helpers come from find_3d_points.py.
 """
 
 import csv
+import time
 from pathlib import Path
 
 import cv2 as cv
@@ -536,4 +537,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    start_time = time.perf_counter()
+    try:
+        main()
+    finally:
+        print(f"Elapsed time: {time.perf_counter() - start_time:.2f} seconds")

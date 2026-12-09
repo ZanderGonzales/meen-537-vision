@@ -23,6 +23,7 @@ undistorting other image sets.
 from __future__ import annotations
 
 import argparse
+import time
 from pathlib import Path
 
 import cv2 as cv
@@ -191,4 +192,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    start_time = time.perf_counter()
+    try:
+        main()
+    finally:
+        print(f"Elapsed time: {time.perf_counter() - start_time:.2f} seconds")

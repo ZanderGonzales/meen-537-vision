@@ -6,6 +6,7 @@ Stereo settings and the camera transform come from the two-image pipeline.
 """
 
 import csv
+import time
 
 import cv2 as cv
 import numpy as np
@@ -336,4 +337,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    start_time = time.perf_counter()
+    try:
+        main()
+    finally:
+        print(f"Elapsed time: {time.perf_counter() - start_time:.2f} seconds")

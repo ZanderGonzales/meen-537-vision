@@ -6,6 +6,7 @@ Stereo matching settings come from find_stereo_points.py.
 """
 
 import csv
+import time
 
 import numpy as np
 
@@ -254,4 +255,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    start_time = time.perf_counter()
+    try:
+        main()
+    finally:
+        print(f"Elapsed time: {time.perf_counter() - start_time:.2f} seconds")

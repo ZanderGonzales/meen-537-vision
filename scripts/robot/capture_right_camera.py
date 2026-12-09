@@ -221,7 +221,10 @@ def main():
 
 
 if __name__ == "__main__":
+    start_time = time.perf_counter()
     try:
         main()
     except (KeyboardInterrupt, rospy.ROSInterruptException):
         print("\nCapture stopped.")
+    finally:
+        print("Elapsed time: {:.2f} seconds".format(time.perf_counter() - start_time))
