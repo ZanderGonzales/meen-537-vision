@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
+import bundle_adjustment as ba
 import find_3d_points as reconstruction
 
 
@@ -39,6 +40,10 @@ MAX_DEPTH_M = 0.30
 RECTIFIED_MARGIN = 0.08  # Fraction of the frame left around the rectified skulls.
 SAVE_DOCUMENTATION = True
 GUIDE_SPACING_PX = 80
+ENABLE_BUNDLE_ADJUSTMENT = True
+BA_OPTIMIZE_POSES = True
+BA_MAX_POINTS = 500
+BA_MAX_NFEV = 100
 
 
 def load_images(image_names, image_dir, pose_file, calibration_file):
@@ -361,7 +366,36 @@ def save_results(
 def main():
     images, cutouts, camera_matrix, poses = load_pair()
     masks = create_masks(images, cutouts)
+    bundle_result = None
+    if ENABLE_BUNDLE_ADJUSTMENT:
+        bundle_result = ba.refine_from_images(
+            images,
+            masks,
+            poses,
+            camera_matrix,
+            [(0, 1)],
+            optimize_poses=BA_OPTIMIZE_POSES,
+            max_points=BA_MAX_POINTS,
+            max_nfev=BA_MAX_NFEV,
+        )
+        poses = bundle_result.optimization.camera_poses
+        print(
+            f"Bundle adjustment: {bundle_result.track_count} tracks, "
+            f"mean reprojection error "
+            f"{bundle_result.optimization.reprojection_errors_px.mean():.3f} px",
+            flush=True,
+        )
     folder = create_output_folder()
+    if bundle_result is not None:
+        np.savez_compressed(
+            folder / "bundle_adjustment.npz",
+            camera_poses=bundle_result.optimization.camera_poses,
+            points_3d=bundle_result.optimization.points_3d,
+            observations=bundle_result.observations,
+            reprojection_errors_px=bundle_result.optimization.reprojection_errors_px,
+            initial_cost=bundle_result.optimization.initial_cost,
+            final_cost=bundle_result.optimization.final_cost,
+        )
     cloud, result = reconstruct_pair(images, masks, camera_matrix, poses)
     create_documentation(
         result["images"],

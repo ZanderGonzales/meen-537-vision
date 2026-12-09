@@ -10,6 +10,7 @@ import csv
 import cv2 as cv
 import numpy as np
 
+import bundle_adjustment as ba
 import find_stereo_points as stereo
 from find_3d_points import image_number, save_point_cloud
 
@@ -23,6 +24,10 @@ OUTPUT_DIR = stereo.ROOT / "output/dense_clouds" / f"dense_{IMAGE_DIR.name}"
 
 NEIGHBOR_COUNT = 2  # Pair each photo with the next two photos in capture order.
 VOXEL_SIZE_M = 0.0  # Keep every point; a positive size keeps one point per cube.
+ENABLE_BUNDLE_ADJUSTMENT = True
+BA_OPTIMIZE_POSES = True
+BA_MAX_POINTS = 500
+BA_MAX_NFEV = 100
 
 
 def find_images(image_dir, minimum_views=2):
@@ -114,6 +119,33 @@ def run_pairs(pairs, views, camera_matrix):
     return clouds_by_pair, results
 
 
+def refine_views(image_names, pairs, views, camera_matrix):
+    """Refine poses once before rectifying any dense stereo pair."""
+    images, masks, poses = zip(*(views[name] for name in image_names))
+    positions = {name: index for index, name in enumerate(image_names)}
+    pair_indices = [(positions[first], positions[second]) for first, second in pairs]
+    result = ba.refine_from_images(
+        images,
+        masks,
+        np.asarray(poses),
+        camera_matrix,
+        pair_indices,
+        optimize_poses=BA_OPTIMIZE_POSES,
+        max_points=BA_MAX_POINTS,
+        max_nfev=BA_MAX_NFEV,
+    )
+    refined_views = {}
+    for name, pose in zip(image_names, result.optimization.camera_poses):
+        image, mask, _ = views[name]
+        refined_views[name] = (image, mask, pose)
+    print(
+        f"Bundle adjustment: {result.track_count} tracks, "
+        f"mean reprojection error "
+        f"{result.optimization.reprojection_errors_px.mean():.3f} px"
+    )
+    return refined_views, result
+
+
 def combine_clouds(clouds, voxel_size_m):
     """Stack points already expressed in Baxter's base frame."""
     # ---------------------------Combine the point clouds-----------------#
@@ -160,6 +192,17 @@ def main():
         image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
     )
     folder = create_output_folder(OUTPUT_DIR)
+    if ENABLE_BUNDLE_ADJUSTMENT:
+        views, bundle_result = refine_views(image_names, pairs, views, camera_matrix)
+        np.savez_compressed(
+            folder / "bundle_adjustment.npz",
+            camera_poses=bundle_result.optimization.camera_poses,
+            points_3d=bundle_result.optimization.points_3d,
+            observations=bundle_result.observations,
+            reprojection_errors_px=bundle_result.optimization.reprojection_errors_px,
+            initial_cost=bundle_result.optimization.initial_cost,
+            final_cost=bundle_result.optimization.final_cost,
+        )
     clouds_by_pair, pair_results = run_pairs(pairs, views, camera_matrix)
     cloud = combine_clouds(list(clouds_by_pair.values()), VOXEL_SIZE_M)
     save_results(cloud, pair_results, folder)

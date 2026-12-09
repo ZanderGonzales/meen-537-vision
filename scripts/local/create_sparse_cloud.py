@@ -7,15 +7,18 @@ Pair diagnostics use the Boolean settings in find_3d_points.py.
 
 import csv
 from pathlib import Path
+from typing import cast
 
+import bundle_adjustment as ba
 import numpy as np
 import find_3d_points as reconstruction
+import find_stereo_points as stereo
 
 
 # ------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE_DIR = ROOT / "data/skull_undistorted_2"
+IMAGE_DIR = ROOT / "data/engine_undistorted"
 POSE_FILE = (
     IMAGE_DIR.with_name(IMAGE_DIR.name.replace("undistorted", "distorted"))
     / "poses.csv"
@@ -24,6 +27,10 @@ CALIBRATION_FILE = ROOT / "data/camera_calibration.npz"
 OUTPUT_DIR = ROOT / "output" / "sparse_clouds" / f"{IMAGE_DIR.name}_cloud"
 NEIGHBOR_COUNT = 2  # Compare each image with the next two captured views.
 VOXEL_SIZE_M = 0.002  # Keep one point per 2 mm cube; set to 0 to keep every point.
+ENABLE_BUNDLE_ADJUSTMENT = True
+BA_OPTIMIZE_POSES = True
+BA_MAX_POINTS = 500
+BA_MAX_NFEV = 100
 
 
 # -------------------------Prepare images and pairs-------------------#
@@ -89,7 +96,37 @@ def new_output_folder():
 # --------------------------Reconstruct and combine--------------------#
 
 
-def run_pairs(pairs, output_dir):
+def refine_camera_poses(image_names, pairs):
+    """Use sparse multi-view tracks to refine the recorded camera poses."""
+    images, cutouts, camera_matrix, poses = stereo.load_images(
+        image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
+    )
+    images = cast(list[np.ndarray], images)
+    masks = stereo.create_masks(images, cutouts)
+    positions = {name: index for index, name in enumerate(image_names)}
+    pair_indices = [(positions[first], positions[second]) for first, second in pairs]
+    result = ba.refine_from_images(
+        images,
+        masks,
+        poses,
+        camera_matrix,
+        pair_indices,
+        optimize_poses=BA_OPTIMIZE_POSES,
+        max_points=BA_MAX_POINTS,
+        max_nfev=BA_MAX_NFEV,
+    )
+    original_names = [f"image_{reconstruction.image_number(name):04d}.png" for name in image_names]
+    refined = dict(zip(original_names, result.optimization.camera_poses))
+    print(
+        f"Bundle adjustment: {result.track_count} tracks, "
+        f"{result.feature_count} features, "
+        f"mean reprojection error "
+        f"{result.optimization.reprojection_errors_px.mean():.3f} px"
+    )
+    return refined, result
+
+
+def run_pairs(pairs, output_dir, camera_poses_by_original=None):
     """Run the existing two-image pipeline, recording pairs with no usable points."""
     clouds, results = [], []
     for index, pair in enumerate(pairs, start=1):
@@ -97,7 +134,12 @@ def run_pairs(pairs, output_dir):
         count, status = 0, "ok"
         try:
             cloud = reconstruction.find_3d_points(
-                pair, IMAGE_DIR, POSE_FILE, output_dir / "pairs", CALIBRATION_FILE
+                pair,
+                IMAGE_DIR,
+                POSE_FILE,
+                output_dir / "pairs",
+                CALIBRATION_FILE,
+                camera_poses_by_original,
             )
             clouds.append(cloud)
             count = len(cloud)
@@ -127,7 +169,19 @@ def main():
     print(
         f"{len(image_names)} images; {len(pairs)} neighboring pairs. Output: {output_dir}"
     )
-    clouds, results = run_pairs(pairs, output_dir)
+    refined_poses = None
+    if ENABLE_BUNDLE_ADJUSTMENT:
+        refined_poses, bundle_result = refine_camera_poses(image_names, pairs)
+        np.savez_compressed(
+            output_dir / "bundle_adjustment.npz",
+            camera_poses=bundle_result.optimization.camera_poses,
+            points_3d=bundle_result.optimization.points_3d,
+            observations=bundle_result.observations,
+            reprojection_errors_px=bundle_result.optimization.reprojection_errors_px,
+            initial_cost=bundle_result.optimization.initial_cost,
+            final_cost=bundle_result.optimization.final_cost,
+        )
+    clouds, results = run_pairs(pairs, output_dir, refined_poses)
     with (output_dir / "pair_results.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(["image_1", "image_2", "points", "status"])

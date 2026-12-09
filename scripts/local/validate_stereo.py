@@ -179,6 +179,8 @@ def main():
     views, camera_matrix = dense.load_views(
         image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
     )
+    if dense.ENABLE_BUNDLE_ADJUSTMENT:
+        views, _ = dense.refine_views(image_names, pairs, views, camera_matrix)
     folder = dense.create_output_folder(OUTPUT_DIR)
     clouds_by_pair, pair_results = dense.run_pairs(pairs, views, camera_matrix)
     depths_by_view = project_pair_clouds(clouds_by_pair, views, camera_matrix)

@@ -217,6 +217,7 @@ def find_3d_points(
     pose_file,
     output_root=OUTPUT_DIR,
     calibration_file=CALIBRATION_FILE,
+    camera_poses_by_original=None,
 ):
     """Reconstruct one image pair, save its results, and return an N x 6 colored cloud."""
     image_dir = Path(image_dir)
@@ -241,7 +242,18 @@ def find_3d_points(
         )
 
     # Edited images use the pose recorded for their original numbered image.
-    camera_poses = [camera_pose(poses[name]) for name in original_names]
+    if camera_poses_by_original is None:
+        camera_poses = [camera_pose(poses[name]) for name in original_names]
+    else:
+        missing_poses = [name for name in original_names if name not in camera_poses_by_original]
+        if missing_poses:
+            raise ValueError(
+                "Missing refined camera poses for: " + ", ".join(missing_poses)
+            )
+        camera_poses = [
+            np.asarray(camera_poses_by_original[name], dtype=np.float64)
+            for name in original_names
+        ]
     # Projection needs base-to-camera coordinates, the inverse of each camera pose.
     projections = [camera_matrix @ np.linalg.inv(pose)[:3] for pose in camera_poses]
     baseline = np.linalg.norm(camera_poses[0][:3, 3] - camera_poses[1][:3, 3])
