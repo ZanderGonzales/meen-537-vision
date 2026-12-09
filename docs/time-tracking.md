@@ -25,7 +25,7 @@ Total: 15hr
 | 2026-11-21 | Undistortion and camera matrix study | 1hr |
 | 2026-12-02 | Refactor undistortion, research pipeline, research SIFT | 3hr |
 | 2026-12-03 | Capture new images | 1 hr |
-| 2026-12-08 | Research point clouds, feature extraction, bundle adjustment| 2.5hr|
-| 2026-12-03 | |
+| 2026-12-08 | Research point clouds, feature extraction, bundle adjustment| 2.5hr |
+| 2026-12-09 | Image pipsqueak engine, implement bundle adjustment, QoL adjustments | 2.25hr |
 | 2026-12-03 | |
 | 2026-12-03 | |
