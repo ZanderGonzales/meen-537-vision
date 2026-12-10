@@ -30,5 +30,5 @@ Total: 20hr
 | 2026-12-03 | Capture new images | 1 hr |
 | 2026-12-08 | Research point clouds, feature extraction, bundle adjustment| 2.5hr |
 | 2026-12-09 | Image pipsqueak engine, implement bundle adjustment, QoL adjustments | 2.25hr |
-| 2026-12-03 | |
+| 2026-12-03 | Refactoring, point filtering based on hulls | 2.25hr |
 | 2026-12-03 | |
