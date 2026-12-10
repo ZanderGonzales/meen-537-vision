@@ -23,12 +23,41 @@ T_ENDPOINT_CAMERA = np.array(
 
 
 def image_number(name):
-    """Extract the first numeric component from an image filename."""
+    """Extract the first numeric component from an image filename.
+
+    Parameters
+    ----------
+    name : str or pathlib.Path
+        Image filename containing at least one underscore-separated numeric
+        component.
+
+    Returns
+    -------
+    int
+        First numeric component from the filename stem.
+
+    Raises
+    ------
+    StopIteration
+        If the filename stem contains no numeric component.
+    """
     return next(int(part) for part in Path(name).stem.split("_") if part.isdigit())
 
 
 def camera_pose(row):
-    """Convert one recorded endpoint pose to a camera-to-base transform."""
+    """Convert one recorded endpoint pose to a camera-to-base transform.
+
+    Parameters
+    ----------
+    row : mapping
+        Recorded pose containing ``qx``, ``qy``, ``qz``, ``qw``, ``x_m``,
+        ``y_m``, and ``z_m`` fields.
+
+    Returns
+    -------
+    numpy.ndarray, shape (4, 4)
+        Homogeneous camera-to-base transformation matrix.
+    """
     quaternion = np.array([float(row[key]) for key in ("qx", "qy", "qz", "qw")])
     x, y, z, w = quaternion / np.linalg.norm(quaternion)
     rotation = np.array(
@@ -45,7 +74,20 @@ def camera_pose(row):
 
 
 def skull_mask(image, cutout):
-    """Generate an eroded GrabCut foreground mask from a white cutout."""
+    """Generate an eroded GrabCut foreground mask from a white cutout.
+
+    Parameters
+    ----------
+    image : numpy.ndarray
+        Original BGR image.
+    cutout : numpy.ndarray
+        Same-sized BGR image with a white background around the foreground.
+
+    Returns
+    -------
+    numpy.ndarray
+        Eroded binary foreground mask with values 0 or 255.
+    """
     labels = np.where(np.any(cutout < 250, axis=2), cv.GC_PR_FGD, cv.GC_BGD).astype(
         np.uint8
     )
@@ -69,7 +111,25 @@ def skull_mask(image, cutout):
 
 
 def create_masks(images, cutouts):
-    """Create conservative foreground masks for matching image/cutout pairs."""
+    """Create conservative foreground masks for matching image/cutout pairs.
+
+    Parameters
+    ----------
+    images : sequence of numpy.ndarray
+        Original BGR images.
+    cutouts : sequence of numpy.ndarray
+        Same-sized white-background cutouts corresponding to ``images``.
+
+    Returns
+    -------
+    list of numpy.ndarray
+        Eroded binary foreground masks, one per image/cutout pair.
+
+    Raises
+    ------
+    ValueError
+        If any generated mask is empty.
+    """
     masks = [skull_mask(image, cutout) for image, cutout in zip(images, cutouts)]
     if any(not mask.any() for mask in masks):
         raise ValueError("Both cutouts must contain a visible skull.")
@@ -79,6 +139,34 @@ def create_masks(images, cutouts):
 def load_images(image_names, image_dir, pose_file, calibration_file):
     """Load original images, cutouts, calibration, and camera poses.
 
+    Parameters
+    ----------
+    image_names : sequence of str
+        Cutout filenames to load.
+    image_dir, pose_file, calibration_file : str or pathlib.Path
+        Sources for the images, recorded poses, and calibration data.
+
+    Returns
+    -------
+    images : list of numpy.ndarray
+        Original BGR images corresponding to ``image_names``.
+    cutouts : list of numpy.ndarray
+        BGR cutout images.
+    camera_matrix : numpy.ndarray, shape (3, 3)
+        Calibrated camera intrinsic matrix.
+    poses : numpy.ndarray, shape (N, 4, 4)
+        Camera-to-base transformation matrix for each image.
+
+    Raises
+    ------
+    FileNotFoundError
+        If an original or cutout image cannot be read.
+    ValueError
+        If image names are duplicated, image sizes do not match calibration,
+        or a recorded pose is missing or invalid.
+
+    Notes
+    -----
     Dense-stereo settings are deliberately not validated here so this helper
     can be shared by sparse and dense reconstruction.
     """
@@ -113,7 +201,20 @@ def load_images(image_names, image_dir, pose_file, calibration_file):
 
 
 def save_point_cloud(path, cloud):
-    """Write an ASCII XYZRGB PLY in Baxter's base frame."""
+    """Write an ASCII XYZRGB PLY in Baxter's base frame.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Destination PLY file.
+    cloud : numpy.ndarray, shape (N, 6)
+        Point cloud with XYZ coordinates in meters followed by RGB values.
+
+    Raises
+    ------
+    OSError
+        If the destination cannot be opened or written.
+    """
     header = (
         f"ply\nformat ascii 1.0\ncomment Baxter base frame; meters\nelement vertex {len(cloud)}\n"
         "property float x\nproperty float y\nproperty float z\n"
@@ -123,7 +224,27 @@ def save_point_cloud(path, cloud):
 
 
 def new_output_folder(image_names, parent_dir):
-    """Create a versioned folder named for the selected image numbers."""
+    """Create a versioned folder named for the selected image numbers.
+
+    Parameters
+    ----------
+    image_names : sequence of str
+        Cutout filenames whose image numbers form the folder name.
+    parent_dir : str or pathlib.Path
+        Parent directory for the new output folder.
+
+    Returns
+    -------
+    pathlib.Path
+        Newly created ``images_<numbers>`` folder, or its next available
+        ``_vN`` variant.
+
+    Raises
+    ------
+    OSError
+        If the output folder cannot be created for a reason other than an
+        existing folder with the same name.
+    """
     numbers = "_".join(str(image_number(name)) for name in image_names)
     parent_dir = Path(parent_dir)
     version = 1

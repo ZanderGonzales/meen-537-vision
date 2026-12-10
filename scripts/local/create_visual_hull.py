@@ -20,8 +20,8 @@ from reconstruction_utils import image_number, save_point_cloud, load_images
 
 # ------------------------------Settings------------------------------#
 
-IMAGE_DIR = stereo.ROOT / "data/skull_undistorted_2"
-POSE_FILE = stereo.ROOT / "data/skull_distorted_2/poses.csv"
+IMAGE_DIR = stereo.ROOT / "data/engine_undistorted"
+POSE_FILE = stereo.ROOT / "data/engine_distorted/poses.csv"
 CALIBRATION_FILE = stereo.CALIBRATION_FILE
 OUTPUT_DIR = stereo.ROOT / "output/silhouettes" / f"silhouette_{IMAGE_DIR.name}"
 

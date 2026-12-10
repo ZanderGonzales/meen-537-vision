@@ -298,7 +298,7 @@ def find_3d_points(
 
         # Nearly parallel viewing rays give unreliable depth estimates.
         rays = [points_3d - pose[:3, 3] for pose in camera_poses]
-        cosine = np.sum(rays[0] * rays[1], axis=1) / (
+        cosine = np.sum(rays[0] * rays[1], axis=1) / ( # pyright: ignore[reportCallIssue]
             np.linalg.norm(rays[0], axis=1) * np.linalg.norm(rays[1], axis=1)
         )
         valid &= np.degrees(np.arccos(np.clip(cosine, -1, 1))) > MIN_ANGLE_DEG
