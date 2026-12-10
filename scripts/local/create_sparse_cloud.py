@@ -69,9 +69,7 @@ def find_images():
             raise ValueError(f"More than one cutout found for image {number}.")
         cutouts[number] = path.name
     missing = [
-        path.name
-        for path in originals
-        if utils.image_number(path.name) not in cutouts
+        path.name for path in originals if utils.image_number(path.name) not in cutouts
     ]
     if missing:
         raise FileNotFoundError(
@@ -163,7 +161,9 @@ def refine_camera_poses(image_names, pairs):
         max_points=BA_MAX_POINTS,
         max_nfev=BA_MAX_NFEV,
     )
-    original_names = [f"image_{utils.image_number(name):04d}.png" for name in image_names]
+    original_names = [
+        f"image_{utils.image_number(name):04d}.png" for name in image_names
+    ]
     refined = dict(zip(original_names, result.optimization.camera_poses))
     print(
         f"Bundle adjustment: {result.track_count} tracks, "

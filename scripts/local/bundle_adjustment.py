@@ -130,7 +130,14 @@ def _validate_inputs(
     if camera_matrix.shape != (3, 3):
         raise ValueError("camera_matrix must have shape (3, 3).")
     if not np.isfinite(
-        np.concatenate((points_3d.ravel(), observations.ravel(), camera_poses.ravel(), camera_matrix.ravel()))
+        np.concatenate(
+            (
+                points_3d.ravel(),
+                observations.ravel(),
+                camera_poses.ravel(),
+                camera_matrix.ravel(),
+            )
+        )
     ).all():
         raise ValueError("Bundle-adjustment inputs must be finite.")
     if len(points_3d) == 0 or len(observations) == 0:
@@ -229,9 +236,11 @@ def _union_find_tracks(
         component is omitted when it contains more than one feature from the
         same camera or appears in fewer than two cameras.
     """
-    nodes = [(camera_index, feature_index)
-             for camera_index in range(camera_count)
-             for feature_index in range(feature_count)]
+    nodes = [
+        (camera_index, feature_index)
+        for camera_index in range(camera_count)
+        for feature_index in range(feature_count)
+    ]
     parent = {node: node for node in nodes}
 
     def find(node):
@@ -259,8 +268,13 @@ def _union_find_tracks(
         for camera_index, feature_index in component:
             by_camera[camera_index].append(feature_index)
         # A contradictory component has two different features from one image.
-        if all(len(features) == 1 for features in by_camera.values()) and len(by_camera) >= 2:
-            tracks.append([(camera, features[0]) for camera, features in by_camera.items()])
+        if (
+            all(len(features) == 1 for features in by_camera.values())
+            and len(by_camera) >= 2
+        ):
+            tracks.append(
+                [(camera, features[0]) for camera, features in by_camera.items()]
+            )
     return tracks
 
 
@@ -360,11 +374,17 @@ def refine_from_images(
         )
         if inliers is None:
             continue
-        verified_pairs.append((
-            first_camera,
-            second_camera,
-            [(m.queryIdx, m.trainIdx) for m, keep in zip(matches, inliers.ravel()) if keep],
-        ))
+        verified_pairs.append(
+            (
+                first_camera,
+                second_camera,
+                [
+                    (m.queryIdx, m.trainIdx)
+                    for m, keep in zip(matches, inliers.ravel())
+                    if keep
+                ],
+            )
+        )
 
     if not verified_pairs:
         raise RuntimeError("No image pair produced RANSAC-verified matches.")
@@ -459,9 +479,7 @@ def _project(
     for camera_index in np.unique(camera_indices):
         selected = camera_indices == camera_index
         pose = camera_poses[camera_index]
-        camera_points[selected] = (
-            base_points[selected] - pose[:3, 3]
-        ) @ pose[:3, :3]
+        camera_points[selected] = (base_points[selected] - pose[:3, 3]) @ pose[:3, :3]
 
     homogeneous = camera_points @ camera_matrix.T
     depths = homogeneous[:, 2]

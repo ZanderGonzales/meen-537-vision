@@ -52,7 +52,7 @@ def document_sift(images, features, output_dir, image_names=None):
         preview = cv.drawKeypoints(
             image,
             keypoints,
-            None,
+            None,  # pyright: ignore[reportCallIssue, reportArgumentType]
             color=(0, 255, 0),
             flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS,
         )
@@ -93,10 +93,10 @@ def document_match(
         images[1],
         features[1][0],
         matches,
-        None,
+        None, # pyright: ignore[reportCallIssue, reportArgumentType]
         matchColor=color,
         flags=cv.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS,
-    )
+    ) 
     if not cv.imwrite(str(output_dir / filename), preview):
         raise OSError(f"Could not save {filename}.")
 
@@ -205,7 +205,7 @@ def find_3d_points(
     missing += [name for name, image in zip(original_names, images) if image is None]
     if missing:
         raise FileNotFoundError(f'Could not read {", ".join(missing)} in {image_dir}.')
-    if any(image.shape[1::-1] != image_size for image in images + cutouts):
+    if any(image.shape[1::-1] != image_size for image in images + cutouts): # pyright: ignore[reportOptionalMemberAccess]
         raise ValueError(
             "Image dimensions must match the calibration; do not crop or resize."
         )
@@ -238,9 +238,9 @@ def find_3d_points(
             str(output_dir / f"mask_{utils.image_number(name)}.png"), mask
         ):
             raise OSError("Could not save the skull mask.")
-    sift = cv.SIFT_create()
+    sift = cv.SIFT.create()
     features = [
-        sift.detectAndCompute(cv.cvtColor(image, cv.COLOR_BGR2GRAY), mask)
+        sift.detectAndCompute(cv.cvtColor(image, cv.COLOR_BGR2GRAY), mask) # pyright: ignore[reportCallIssue, reportArgumentType]
         for image, mask in zip(images, masks)
     ]
     (keypoints1, descriptors1), (keypoints2, descriptors2) = features
@@ -261,13 +261,13 @@ def find_3d_points(
             f"Only {len(matches)} matches; at least 8 are needed for RANSAC."
         )
 
-    points1 = np.float64([keypoints1[match.queryIdx].pt for match in matches])
-    points2 = np.float64([keypoints2[match.trainIdx].pt for match in matches])
+    points1 = np.float64([keypoints1[match.queryIdx].pt for match in matches]) # pyright: ignore[reportArgumentType]
+    points2 = np.float64([keypoints2[match.trainIdx].pt for match in matches]) # pyright: ignore[reportArgumentType]
 
     # --------------------Reject inconsistent matches----------------------#
     cv.setRNGSeed(0)
     fundamental, inliers = cv.findFundamentalMat(
-        points1, points2, cv.FM_RANSAC, 2.0, 0.99
+        points1, points2, cv.FM_RANSAC, 2.0, 0.99 # pyright: ignore[reportArgumentType, reportCallIssue]
     )
 
     if fundamental is None or inliers is None:
@@ -318,7 +318,7 @@ def find_3d_points(
         )
 
     pixels = np.rint(points1[valid]).astype(int)
-    colors = images[0][pixels[:, 1], pixels[:, 0], ::-1]  # BGR to RGB.
+    colors = images[0][pixels[:, 1], pixels[:, 0], ::-1]  # pyright: ignore[reportOptionalSubscript] # BGR to RGB.
     cloud = np.column_stack((points_3d[valid], colors))
     utils.save_point_cloud(output_dir / "points.ply", cloud)
     print(f"Saved point cloud, matches, and keypoint images in {output_dir}")

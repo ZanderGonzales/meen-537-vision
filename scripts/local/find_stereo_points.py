@@ -123,9 +123,9 @@ def rectify_images(images, masks, camera_matrix, poses):
     # These images are already undistorted, so distortion is zero here.
     rotation1, rotation2, _, projection2, q, _, _ = cv.stereoRectify(
         camera_matrix,
-        None,
+        None, # pyright: ignore[reportArgumentType, reportCallIssue]
         camera_matrix,
-        None,
+        None, # pyright: ignore[reportArgumentType]
         size,
         relative_pose[:3, :3],
         relative_pose[:3, 3],
@@ -221,8 +221,8 @@ def find_disparity(images, geometry):
         speckleRange=SPECKLE_RANGE,
         mode=cv.STEREO_SGBM_MODE_SGBM_3WAY,
     )
-    left_matcher = cv.StereoSGBM_create(minDisparity=minimum, **settings)
-    right_matcher = cv.StereoSGBM_create(minDisparity=right_minimum, **settings)
+    left_matcher = cv.StereoSGBM_create(minDisparity=minimum, **settings) # pyright: ignore[reportAttributeAccessIssue]
+    right_matcher = cv.StereoSGBM_create(minDisparity=right_minimum, **settings) # pyright: ignore[reportAttributeAccessIssue]
     # OpenCV returns fixed-point values with 16 units per disparity pixel.
     left = left_matcher.compute(gray[0], gray[1]).astype(np.float32) / 16.0
     right = right_matcher.compute(gray[1], gray[0]).astype(np.float32) / 16.0
@@ -415,7 +415,7 @@ def main():
     bundle_result = None
     if ENABLE_BUNDLE_ADJUSTMENT:
         bundle_result = ba.refine_from_images(
-            images,
+            images, # pyright: ignore[reportArgumentType]
             masks,
             poses,
             camera_matrix,

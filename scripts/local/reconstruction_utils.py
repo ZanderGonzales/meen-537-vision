@@ -11,7 +11,6 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
-
 # Camera-to-endpoint transform from the recorded TF output.
 T_ENDPOINT_CAMERA = np.array(
     [
@@ -51,17 +50,22 @@ def skull_mask(image, cutout):
         np.uint8
     )
     cv.setRNGSeed(0)
+    # Keep Black from moving the line-specific Pyright ignore.
+    # fmt: off
     cv.grabCut(
         image,
         labels,
-        None,
+        None,  # pyright: ignore[reportArgumentType, reportCallIssue]
         np.zeros((1, 65)),
         np.zeros((1, 65)),
         5,
         cv.GC_INIT_WITH_MASK,
     )
+    # fmt: on
     mask = np.uint8((labels == cv.GC_FGD) | (labels == cv.GC_PR_FGD)) * 255
-    return cv.erode(mask, cv.getStructuringElement(cv.MORPH_ELLIPSE, (11, 11)))
+    # fmt: off
+    return cv.erode(mask, cv.getStructuringElement(cv.MORPH_ELLIPSE, (11, 11)))  # pyright: ignore[reportArgumentType, reportCallIssue]
+    # fmt: on
 
 
 def create_masks(images, cutouts):

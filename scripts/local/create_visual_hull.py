@@ -15,7 +15,7 @@ from scipy.ndimage import binary_erosion
 
 import create_dense_cloud as dense
 import find_stereo_points as stereo
-from reconstruction_utils import image_number, save_point_cloud
+from reconstruction_utils import image_number, save_point_cloud, load_images
 
 
 # ------------------------------Settings------------------------------#
@@ -50,7 +50,9 @@ def create_silhouette_masks(cutouts):
         for image in cutouts
     ]
     if any(not mask.any() or mask.all() for mask in masks):
-        raise ValueError("Each cutout must contain both foreground and white background.")
+        raise ValueError(
+            "Each cutout must contain both foreground and white background."
+        )
     return masks
 
 
@@ -75,7 +77,9 @@ def split_views(image_names, images, masks, poses):
     }
     holdout = {number: views[number] for number in HOLDOUT_IMAGES}
     if not 2 <= MIN_VISIBLE_VIEWS <= len(carving):
-        raise ValueError("MIN_VISIBLE_VIEWS must be between 2 and the carving view count.")
+        raise ValueError(
+            "MIN_VISIBLE_VIEWS must be between 2 and the carving view count."
+        )
     print(f"Carving views: {len(carving)}. Held-out views: {len(holdout)}.", flush=True)
     return carving, holdout
 
@@ -167,7 +171,9 @@ def carve_volume(visible, foreground):
     """Keep voxels supported by enough views and enough foreground votes."""
     # ----------------------------Carve the 3D volume-----------------------#
     if not 0 < MIN_FOREGROUND_FRACTION <= 1:
-        raise ValueError("MIN_FOREGROUND_FRACTION must be greater than 0 and at most 1.")
+        raise ValueError(
+            "MIN_FOREGROUND_FRACTION must be greater than 0 and at most 1."
+        )
     occupied = (visible >= MIN_VISIBLE_VIEWS) & (
         foreground >= MIN_FOREGROUND_FRACTION * visible
     )
@@ -175,14 +181,17 @@ def carve_volume(visible, foreground):
         raise RuntimeError(
             "No voxels survived. Check the clipping box, masks, poses, and vote settings."
         )
-    print(f"Kept {np.count_nonzero(occupied):,} of {occupied.size:,} voxels.", flush=True)
+    print(
+        f"Kept {np.count_nonzero(occupied):,} of {occupied.size:,} voxels.", flush=True
+    )
     return occupied
 
 
 def extract_surface(grid, occupied):
     """Return the centers of occupied voxels with an exposed face."""
     # --------------------------Extract the outer surface-------------------#
-    interior = binary_erosion(occupied)  # Check all six face neighbors in 3D.
+    # Check all six face neighbors in 3D and keep the mask explicitly boolean.
+    interior = np.asarray(binary_erosion(occupied), dtype=np.bool_)
     return grid[occupied & ~interior]
 
 
@@ -200,6 +209,7 @@ def save_results(surface, grid, occupied, folder):
         voxel_size_m=VOXEL_SIZE_M,
     )
     print(f"Saved {len(surface):,} surface points: {path}", flush=True)
+
 
 def create_mesh(occupied, origin_m, voxel_size_m, folder):
     """Save the volume as a PLY mesh and optionally export a binary STL.
@@ -321,17 +331,23 @@ def validate_views(surface, views, camera_matrix, folder):
             caption = f"Overlap {iou:.0%} | Green = both | Blue = cutout | Red = hull"
             font = cv.FONT_HERSHEY_SIMPLEX
             (text_width, _), _ = cv.getTextSize(caption, font, 0.65, 1)
-            cv.rectangle(preview, (8, 6), (text_width + 22, 36), (25, 25, 25), cv.FILLED)
+            cv.rectangle(
+                preview, (8, 6), (text_width + 22, 36), (25, 25, 25), cv.FILLED
+            )
             cv.putText(preview, caption, (15, 28), font, 0.65, (255, 255, 255), 1)
             if not cv.imwrite(str(folder / f"held_out_{number:02d}.png"), preview):
-                raise OSError(f"Could not save the validation overlay for image {number}.")
+                raise OSError(
+                    f"Could not save the validation overlay for image {number}."
+                )
             print(f"Held-out image {number}: {iou:.1%} silhouette overlap.", flush=True)
 
 
 def main():
     """Run the silhouette carving pipeline and save its diagnostics."""
     image_names = dense.find_images(IMAGE_DIR)
-    images, cutouts, camera_matrix, poses = stereo.load_images(image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
+    images, cutouts, camera_matrix, poses = load_images(
+        image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
+    )
     masks = create_silhouette_masks(cutouts)
     carving_views, holdout_views = split_views(image_names, images, masks, poses)
     grid = create_voxel_grid()
