@@ -145,7 +145,7 @@ def create_masks(images, cutouts):
     """
     # ----------------------------Mask the skull---------------------------#
     masks = [
-        reconstruction.skull_mask(image, cutout)
+        reconstruction.generate_foreground_mask(image, cutout)
         for image, cutout in zip(images, cutouts)
     ]
     if any(not mask.any() for mask in masks):

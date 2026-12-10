@@ -81,7 +81,7 @@ def image_number(name):
     return next(int(part) for part in Path(name).stem.split("_") if part.isdigit())
 
 
-def skull_mask(image, cutout):
+def generate_foreground_mask(image, cutout):
     """Generate an eroded GrabCut foreground mask from a white cutout.
 
     Parameters
@@ -391,7 +391,7 @@ def find_3d_points(
     # -----------------------Mask the skull and find features---------------#
     output_dir = new_output_folder(image_names, output_root)
     print(f"Output folder: {output_dir}")
-    masks = [skull_mask(image, cutout) for image, cutout in zip(images, cutouts)]
+    masks = [generate_foreground_mask(image, cutout) for image, cutout in zip(images, cutouts)]
     for name, mask in zip(image_names, masks):
         if not cv.imwrite(str(output_dir / f"mask_{image_number(name)}.png"), mask):
             raise OSError("Could not save the skull mask.")
