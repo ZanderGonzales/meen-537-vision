@@ -15,8 +15,7 @@ from scipy.ndimage import binary_erosion
 
 import create_dense_cloud as dense
 import find_stereo_points as stereo
-from find_3d_points import image_number
-from reconstruction_utils import save_point_cloud
+from reconstruction_utils import image_number, save_point_cloud
 
 
 # ------------------------------Settings------------------------------#
