@@ -77,34 +77,7 @@ def load_pair():
     validate_settings()
     if len(IMAGE_NAMES) != 2:
         raise ValueError("Choose exactly two cutout filenames in IMAGE_NAMES.")
-<<<<<<< HEAD
-    return load_images(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
-
-
-def create_masks(images, cutouts):
-    """Create conservative foreground masks for the stereo images.
-
-    Parameters
-    ----------
-    images, cutouts : sequence of numpy.ndarray
-        Matching original and edited images.
-
-    Returns
-    -------
-    list of numpy.ndarray
-        Eroded single-channel masks, one per image.
-    """
-    # ----------------------------Mask the skull---------------------------#
-    masks = [
-        reconstruction.generate_foreground_mask(image, cutout)
-        for image, cutout in zip(images, cutouts)
-    ]
-    if any(not mask.any() for mask in masks):
-        raise ValueError("Both cutouts must contain a visible skull.")
-    return masks
-=======
     return utils.load_images(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
->>>>>>> 3ede7f5 (Refactor shared reconstruction utilities)
 
 
 def create_output_folder():
