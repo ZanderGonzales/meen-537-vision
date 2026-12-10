@@ -412,7 +412,7 @@ def main():
     """Run the configured standalone dense stereo reconstruction."""
     images, cutouts, camera_matrix, poses = load_pair()
     masks = utils.create_masks(images, cutouts)
-    bundle_result = None
+    bundle_result: ba.MultiViewResult | None = None
     if ENABLE_BUNDLE_ADJUSTMENT:
         bundle_result = ba.refine_from_images(
             images, # pyright: ignore[reportArgumentType]
