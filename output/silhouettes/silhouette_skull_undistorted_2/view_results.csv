@@ -1,0 +1,5 @@
+held_out_image,intersection_pixels,union_pixels,silhouette_iou
+3,138848,155998,0.8901
+6,137356,166032,0.8273
+10,103679,143764,0.7212
+13,124175,160578,0.7733

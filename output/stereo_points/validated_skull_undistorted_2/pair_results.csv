@@ -1,0 +1,26 @@
+image_1,image_2,stereo_points,status
+image_cropped_0001.png,image_cropped_0002.png,32069,ok
+image_cropped_0001.png,image_cropped_0003.png,16768,ok
+image_cropped_0002.png,image_cropped_0003.png,60447,ok
+image_cropped_0002.png,image_cropped_0004.png,18235,ok
+image_cropped_0003.png,image_cropped_0004.png,47058,ok
+image_cropped_0003.png,image_cropped_0005.png,13972,ok
+image_cropped_0004.png,image_cropped_0005.png,53710,ok
+image_cropped_0004.png,image_cropped_0006.png,35959,ok
+image_cropped_0005.png,image_cropped_0006.png,42249,ok
+image_cropped_0005.png,image_cropped_0007.png,6418,ok
+image_cropped_0006.png,image_cropped_0007.png,18824,ok
+image_cropped_0006.png,image_cropped_0008.png,2040,ok
+image_cropped_0007.png,image_cropped_0008.png,40215,ok
+image_cropped_0007.png,image_cropped_0009.png,5636,ok
+image_cropped_0008.png,image_cropped_0009.png,22305,ok
+image_cropped_0008.png,image_cropped_0010.png,5467,ok
+image_cropped_0009.png,image_cropped_0010.png,57806,ok
+image_cropped_0009.png,image_cropped_0011.png,0,This pair rectifies vertically. Choose views with more sideways motion.
+image_cropped_0010.png,image_cropped_0011.png,3613,ok
+image_cropped_0010.png,image_cropped_0012.png,503,ok
+image_cropped_0011.png,image_cropped_0012.png,2486,ok
+image_cropped_0011.png,image_cropped_0013.png,702,ok
+image_cropped_0012.png,image_cropped_0013.png,15357,ok
+image_cropped_0012.png,image_cropped_0014.png,1833,ok
+image_cropped_0013.png,image_cropped_0014.png,11532,ok

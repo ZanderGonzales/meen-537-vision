@@ -1,0 +1,26 @@
+image_1,image_2,points,status
+image_cropped_0001.png,image_cropped_0002.png,0,No valid 3D points. Check camera transforms and image calibration.
+image_cropped_0001.png,image_cropped_0003.png,7,ok
+image_cropped_0002.png,image_cropped_0003.png,8,ok
+image_cropped_0002.png,image_cropped_0004.png,3,ok
+image_cropped_0003.png,image_cropped_0004.png,17,ok
+image_cropped_0003.png,image_cropped_0005.png,2,ok
+image_cropped_0004.png,image_cropped_0005.png,21,ok
+image_cropped_0004.png,image_cropped_0006.png,6,ok
+image_cropped_0005.png,image_cropped_0006.png,4,ok
+image_cropped_0005.png,image_cropped_0007.png,1,ok
+image_cropped_0006.png,image_cropped_0007.png,3,ok
+image_cropped_0006.png,image_cropped_0008.png,3,ok
+image_cropped_0007.png,image_cropped_0008.png,23,ok
+image_cropped_0007.png,image_cropped_0009.png,0,No valid 3D points. Check camera transforms and image calibration.
+image_cropped_0008.png,image_cropped_0009.png,16,ok
+image_cropped_0008.png,image_cropped_0010.png,11,ok
+image_cropped_0009.png,image_cropped_0010.png,22,ok
+image_cropped_0009.png,image_cropped_0011.png,15,ok
+image_cropped_0010.png,image_cropped_0011.png,2,ok
+image_cropped_0010.png,image_cropped_0012.png,0,No valid 3D points. Check camera transforms and image calibration.
+image_cropped_0011.png,image_cropped_0012.png,0,No valid 3D points. Check camera transforms and image calibration.
+image_cropped_0011.png,image_cropped_0013.png,1,ok
+image_cropped_0012.png,image_cropped_0013.png,0,No valid 3D points. Check camera transforms and image calibration.
+image_cropped_0012.png,image_cropped_0014.png,0,No valid 3D points. Check camera transforms and image calibration.
+image_cropped_0013.png,image_cropped_0014.png,4,ok
