@@ -21,8 +21,8 @@ import find_3d_points as reconstruction
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE_NAMES = ("image_cropped_0006.png", "image_cropped_0007.png")
-IMAGE_DIR = ROOT / "data/engine_undistorted"
-POSE_FILE = ROOT / "data/engine_distorted/poses.csv"
+IMAGE_DIR = ROOT / "data/skull_undistorted_2"
+POSE_FILE = ROOT / "data/skull_distorted_2/poses.csv"
 CALIBRATION_FILE = ROOT / "data/camera_calibration.npz"
 OUTPUT_DIR = ROOT / "output/stereo_points"
 # The endpoint-to-camera transform is maintained in find_3d_points.py.
