@@ -13,7 +13,7 @@ import numpy as np
 
 import bundle_adjustment as ba
 import find_stereo_points as stereo
-from find_3d_points import image_number, save_point_cloud
+import reconstruction_utils as utils
 
 
 # ------------------------------Settings------------------------------#
@@ -59,7 +59,7 @@ def find_images(image_dir, minimum_views=2):
         raise FileNotFoundError(f"Image folder not found: {image_dir}")
 
     originals = sorted(
-        image_number(path.name)
+        utils.image_number(path.name)
         for path in image_dir.glob("image_*.png")
         if path.stem[6:].isdigit()
     )
@@ -67,7 +67,7 @@ def find_images(image_dir, minimum_views=2):
         raise ValueError(f"At least {minimum_views} numbered photos are needed.")
     cutouts = {}
     for path in image_dir.glob("*cropped*.png"):
-        number = image_number(path.name)
+        number = utils.image_number(path.name)
         if number in cutouts:
             raise ValueError(f"More than one cutout found for image {number}.")
         cutouts[number] = path.name
@@ -125,10 +125,10 @@ def load_views(image_names, image_dir, pose_file, calibration_file):
     """
     # --------------------------Load and mask the views--------------------#
     print(f"Preparing {len(image_names)} photos and masks...", flush=True)
-    images, cutouts, camera_matrix, poses = stereo.load_images(
+    images, cutouts, camera_matrix, poses = utils.load_images(
         image_names, image_dir, pose_file, calibration_file
     )
-    masks = stereo.create_masks(images, cutouts)
+    masks = utils.create_masks(images, cutouts)
     views = dict(zip(image_names, zip(images, masks, poses)))
     return views, camera_matrix
 
@@ -308,7 +308,7 @@ def save_results(cloud, pair_results, folder):
         )
 
     path = folder / "points.ply"
-    save_point_cloud(path, cloud)
+    utils.save_point_cloud(path, cloud)
     print(f"\nSaved {len(cloud):,} dense stereo points: {path}")
 
 

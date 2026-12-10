@@ -12,7 +12,7 @@ import numpy as np
 
 import create_dense_cloud as dense
 import find_stereo_points as stereo
-from find_3d_points import image_number, save_point_cloud
+import reconstruction_utils as utils
 
 
 # ------------------------------Settings------------------------------#
@@ -206,7 +206,7 @@ def validate_views(depths_by_view, views, camera_matrix):
             kept = len(cloud)
         results.append((name, len(maps), compared, kept))
         print(
-            f"Image {image_number(name)}: {kept:,} agreed points from {compared:,} comparable cells"
+            f"Image {utils.image_number(name)}: {kept:,} agreed points from {compared:,} comparable cells"
         )
     return clouds, results
 
@@ -233,7 +233,7 @@ def save_results(cloud, pair_results, view_results, folder):
         )
 
     path = folder / "points.ply"
-    save_point_cloud(path, cloud)
+    utils.save_point_cloud(path, cloud)
     print(f"\nSaved {len(cloud):,} validated 3D points: {path}")
 
 

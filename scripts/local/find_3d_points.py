@@ -13,6 +13,8 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 
+import reconstruction_utils as utils
+
 
 # ------------------------------Settings------------------------------#
 
@@ -29,6 +31,7 @@ CREATE_MATCH_DOCUMENTATION = False
 CREATE_RANSAC_FULL_DOCUMENTATION = False
 CREATE_RANSAC_PASSED_DOCUMENTATION = True
 
+<<<<<<< HEAD
 # Previous transform, retained for comparison.
 T_ENDPOINT_CAMERA_OLD = np.array(
     [
@@ -173,6 +176,8 @@ def camera_pose(row):
     return endpoint @ T_ENDPOINT_CAMERA
 
 
+=======
+>>>>>>> 3ede7f5 (Refactor shared reconstruction utilities)
 # --------------------------Documentation images----------------------#
 
 
@@ -200,7 +205,7 @@ def document_sift(images, features, output_dir, image_names=None):
             flags=cv.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS,
         )
         if not cv.imwrite(
-            str(output_dir / f"keypoints_{image_number(name)}.png"), preview
+            str(output_dir / f"keypoints_{utils.image_number(name)}.png"), preview
         ):
             raise OSError("Could not save the keypoint visualization.")
 
@@ -301,24 +306,6 @@ def create_documentation(
         document_ransac_passed(images, features, matches, inliers, output_dir)
 
 
-def save_point_cloud(path, cloud):
-    """Write an ASCII XYZRGB PLY in Baxter's base frame.
-
-    Parameters
-    ----------
-    path : path-like
-        Output PLY path.
-    cloud : numpy.ndarray, shape (N, 6)
-        Rows containing ``X, Y, Z`` in meters followed by integer RGB values.
-    """
-    header = (
-        f"ply\nformat ascii 1.0\ncomment Baxter base frame; meters\nelement vertex {len(cloud)}\n"
-        "property float x\nproperty float y\nproperty float z\n"
-        "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header"
-    )
-    np.savetxt(path, cloud, fmt=["%.6f"] * 3 + ["%d"] * 3, header=header, comments="")
-
-
 def find_3d_points(
     image_names,
     image_dir,
@@ -356,7 +343,9 @@ def find_3d_points(
 
     with Path(pose_file).open(newline="") as file:
         poses = {row["image_file"]: row for row in csv.DictReader(file)}
-    original_names = [f"image_{image_number(name):04d}.png" for name in image_names]
+    original_names = [
+        f"image_{utils.image_number(name):04d}.png" for name in image_names
+    ]
     cutouts = [cv.imread(str(image_dir / name)) for name in image_names]
     images = [cv.imread(str(image_dir / name)) for name in original_names]
 
@@ -371,7 +360,7 @@ def find_3d_points(
 
     # Edited images use the pose recorded for their original numbered image.
     if camera_poses_by_original is None:
-        camera_poses = [camera_pose(poses[name]) for name in original_names]
+        camera_poses = [utils.camera_pose(poses[name]) for name in original_names]
     else:
         missing_poses = [name for name in original_names if name not in camera_poses_by_original]
         if missing_poses:
@@ -389,11 +378,17 @@ def find_3d_points(
         raise ValueError("Choose two different camera positions for triangulation.")
 
     # -----------------------Mask the skull and find features---------------#
-    output_dir = new_output_folder(image_names, output_root)
+    output_dir = utils.new_output_folder(image_names, output_root)
     print(f"Output folder: {output_dir}")
+<<<<<<< HEAD
     masks = [generate_foreground_mask(image, cutout) for image, cutout in zip(images, cutouts)]
+=======
+    masks = utils.create_masks(images, cutouts)
+>>>>>>> 3ede7f5 (Refactor shared reconstruction utilities)
     for name, mask in zip(image_names, masks):
-        if not cv.imwrite(str(output_dir / f"mask_{image_number(name)}.png"), mask):
+        if not cv.imwrite(
+            str(output_dir / f"mask_{utils.image_number(name)}.png"), mask
+        ):
             raise OSError("Could not save the skull mask.")
     sift = cv.SIFT_create()
     features = [
@@ -477,7 +472,7 @@ def find_3d_points(
     pixels = np.rint(points1[valid]).astype(int)
     colors = images[0][pixels[:, 1], pixels[:, 0], ::-1]  # BGR to RGB.
     cloud = np.column_stack((points_3d[valid], colors))
-    save_point_cloud(output_dir / "points.ply", cloud)
+    utils.save_point_cloud(output_dir / "points.ply", cloud)
     print(f"Saved point cloud, matches, and keypoint images in {output_dir}")
     print(
         "Features were restricted to the skull masks; matches still need visual inspection."

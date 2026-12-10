@@ -13,7 +13,7 @@ from typing import cast
 import bundle_adjustment as ba
 import numpy as np
 import find_3d_points as reconstruction
-import find_stereo_points as stereo
+import reconstruction_utils as utils
 
 
 # ------------------------------Settings------------------------------#
@@ -58,20 +58,20 @@ def find_images():
     # Only image_0001.png-style originals; edited copies supply their masks.
     originals = sorted(
         (path for path in IMAGE_DIR.glob("image_*.png") if path.stem[6:].isdigit()),
-        key=lambda path: reconstruction.image_number(path.name),
+        key=lambda path: utils.image_number(path.name),
     )
     if len(originals) < 2:
         raise ValueError("At least two original numbered PNG images are needed.")
     cutouts = {}
     for path in IMAGE_DIR.glob("*cropped*.png"):
-        number = reconstruction.image_number(path.name)
+        number = utils.image_number(path.name)
         if number in cutouts:
             raise ValueError(f"More than one cutout found for image {number}.")
         cutouts[number] = path.name
     missing = [
         path.name
         for path in originals
-        if reconstruction.image_number(path.name) not in cutouts
+        if utils.image_number(path.name) not in cutouts
     ]
     if missing:
         raise FileNotFoundError(
@@ -82,7 +82,7 @@ def find_images():
     missing = [path.name for path in originals if path.name not in pose_names]
     if missing:
         raise ValueError("Missing recorded poses for: " + ", ".join(missing))
-    return [cutouts[reconstruction.image_number(path.name)] for path in originals]
+    return [cutouts[utils.image_number(path.name)] for path in originals]
 
 
 def create_pairs(image_names):
@@ -146,11 +146,11 @@ def refine_camera_poses(image_names, pairs):
     result : bundle_adjustment.MultiViewResult
         Optimizer output and the observations used to obtain it.
     """
-    images, cutouts, camera_matrix, poses = stereo.load_images(
+    images, cutouts, camera_matrix, poses = utils.load_images(
         image_names, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE
     )
     images = cast(list[np.ndarray], images)
-    masks = stereo.create_masks(images, cutouts)
+    masks = utils.create_masks(images, cutouts)
     positions = {name: index for index, name in enumerate(image_names)}
     pair_indices = [(positions[first], positions[second]) for first, second in pairs]
     result = ba.refine_from_images(
@@ -163,7 +163,7 @@ def refine_camera_poses(image_names, pairs):
         max_points=BA_MAX_POINTS,
         max_nfev=BA_MAX_NFEV,
     )
-    original_names = [f"image_{reconstruction.image_number(name):04d}.png" for name in image_names]
+    original_names = [f"image_{utils.image_number(name):04d}.png" for name in image_names]
     refined = dict(zip(original_names, result.optimization.camera_poses))
     print(
         f"Bundle adjustment: {result.track_count} tracks, "
@@ -268,7 +268,7 @@ def main():
             f'No pairs produced valid 3D points. See {output_dir / "pair_results.csv"}'
         )
     cloud = combine_clouds(clouds)
-    reconstruction.save_point_cloud(output_dir / "points.ply", cloud)
+    utils.save_point_cloud(output_dir / "points.ply", cloud)
     print(f"\nSuccessful pairs: {len(clouds)}/{len(pairs)}")
     print(
         f"Points before merging: {sum(len(part) for part in clouds)}; after merging: {len(cloud)}"

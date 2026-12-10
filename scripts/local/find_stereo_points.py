@@ -3,10 +3,9 @@
 Run: python scripts/local/find_stereo_points.py
 Use full-size images undistorted with the original K, without --optimal-projection.
 The same-size white-background cutouts supply masks; matching uses original photos.
-Camera transforms and reusable helpers come from find_3d_points.py.
+Camera transforms and reusable helpers come from reconstruction_utils.py.
 """
 
-import csv
 import time
 from pathlib import Path
 
@@ -14,7 +13,7 @@ import cv2 as cv
 import numpy as np
 
 import bundle_adjustment as ba
-import find_3d_points as reconstruction
+import reconstruction_utils as utils
 
 
 # ------------------------------Settings------------------------------#
@@ -25,7 +24,7 @@ IMAGE_DIR = ROOT / "data/skull_undistorted_2"
 POSE_FILE = ROOT / "data/skull_distorted_2/poses.csv"
 CALIBRATION_FILE = ROOT / "data/camera_calibration.npz"
 OUTPUT_DIR = ROOT / "output/stereo_points"
-# The endpoint-to-camera transform is maintained in find_3d_points.py.
+# The endpoint-to-camera transform is maintained in reconstruction_utils.py.
 
 NUM_DISPARITIES = 288  # Search width in pixels; must be a positive multiple of 16.
 MIN_DISPARITY = (
@@ -47,68 +46,18 @@ BA_MAX_POINTS = 500
 BA_MAX_NFEV = 100
 
 
-def load_images(image_names, image_dir, pose_file, calibration_file):
-    """Load a same-size image pair, cutouts, calibration, and camera poses.
-
-    Parameters
-    ----------
-    image_names : sequence of str
-        Cutout filenames; their numeric IDs select original images and poses.
-    image_dir, pose_file, calibration_file : path-like
-        Input locations.
-
-    Returns
-    -------
-    images : list of numpy.ndarray
-        Original BGR images.
-    cutouts : list of numpy.ndarray
-        Same-size cutout BGR images.
-    camera_matrix : numpy.ndarray
-        Calibrated intrinsic matrix.
-    poses : numpy.ndarray, shape (2, 4, 4)
-        Camera-to-base homogeneous transforms.
-    """
-    # -------------------------Load images and poses-----------------------#
+def validate_settings():
+    """Validate dense-stereo settings shared by the standalone and batch runs."""
     if NUM_DISPARITIES <= 0 or NUM_DISPARITIES % 16:
         raise ValueError("NUM_DISPARITIES must be a positive multiple of 16.")
     if BLOCK_SIZE < 1 or BLOCK_SIZE % 2 == 0:
         raise ValueError("BLOCK_SIZE must be a positive odd number.")
     if not 0 <= RECTIFIED_MARGIN < 0.5 or not 0 < MIN_DEPTH_M < MAX_DEPTH_M:
-        raise ValueError(
-            "Check RECTIFIED_MARGIN and the minimum/maximum depth settings."
-        )
+        raise ValueError("Check RECTIFIED_MARGIN and the minimum/maximum depth settings.")
     if MAX_LR_ERROR_PX < 0 or GUIDE_SPACING_PX < 1:
         raise ValueError(
             "Use a nonnegative matching tolerance and positive guide spacing."
         )
-
-    with np.load(calibration_file) as calibration:
-        camera_matrix = calibration["camera_matrix"]
-        image_size = tuple(int(value) for value in calibration["image_size"])
-    with pose_file.open(newline="") as file:
-        rows = {row["image_file"]: row for row in csv.DictReader(file)}
-
-    originals = [
-        f"image_{reconstruction.image_number(name):04d}.png" for name in image_names
-    ]
-    if len(set(originals)) != len(originals):
-        raise ValueError("Choose different images.")
-    images = [cv.imread(str(image_dir / name)) for name in originals]
-    cutouts = [cv.imread(str(image_dir / name)) for name in image_names]
-    for name, image in zip(originals + list(image_names), images + cutouts):
-        if image is None:
-            raise FileNotFoundError(f"Could not read {image_dir / name}.")
-        if image.shape[1::-1] != image_size:
-            raise ValueError(
-                f"{name} must match the calibrated size; do not crop or resize."
-            )
-    missing = [name for name in originals if name not in rows]
-    if missing:
-        raise ValueError("Missing recorded poses for: " + ", ".join(missing))
-    poses = np.array([reconstruction.camera_pose(rows[name]) for name in originals])
-    if not np.isfinite(poses).all():
-        raise ValueError("Camera poses contain invalid values.")
-    return images, cutouts, camera_matrix, poses
 
 
 def load_pair():
@@ -125,8 +74,10 @@ def load_pair():
         If ``IMAGE_NAMES`` does not contain exactly two distinct cutouts.
     """
     # ----------------------------Select the pair--------------------------#
+    validate_settings()
     if len(IMAGE_NAMES) != 2:
         raise ValueError("Choose exactly two cutout filenames in IMAGE_NAMES.")
+<<<<<<< HEAD
     return load_images(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
 
 
@@ -151,6 +102,9 @@ def create_masks(images, cutouts):
     if any(not mask.any() for mask in masks):
         raise ValueError("Both cutouts must contain a visible skull.")
     return masks
+=======
+    return utils.load_images(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, CALIBRATION_FILE)
+>>>>>>> 3ede7f5 (Refactor shared reconstruction utilities)
 
 
 def create_output_folder():
@@ -162,7 +116,7 @@ def create_output_folder():
         Newly created output directory.
     """
     # -------------------------Prepare output folder----------------------#
-    folder = reconstruction.new_output_folder(IMAGE_NAMES, OUTPUT_DIR)
+    folder = utils.new_output_folder(IMAGE_NAMES, OUTPUT_DIR)
     print(f"Output folder: {folder}", flush=True)
     return folder
 
@@ -377,6 +331,7 @@ def reconstruct_pair(images, masks, camera_matrix, poses):
         matcher range values used by documentation and result writers.
     """
     # ----------------------------Run stereo matching----------------------#
+    validate_settings()
     images, masks, geometry = rectify_images(images, masks, camera_matrix, poses)
     left, right, minimum, right_minimum = find_disparity(images, geometry)
     valid = filter_disparity(left, right, masks, minimum, right_minimum)
@@ -405,7 +360,7 @@ def create_documentation(images, masks, disparity, valid, depth, minimum, folder
         return
     previews = {}
     for name, image, mask in zip(IMAGE_NAMES, images, masks):
-        number = reconstruction.image_number(name)
+        number = utils.image_number(name)
         previews[f"rectified_{number}.png"] = image
         previews[f"mask_{number}.png"] = mask
     pair = np.hstack(images)
@@ -472,7 +427,7 @@ def save_results(
     )
     if not len(cloud):
         raise RuntimeError(f"No valid 3D points. Inspect the diagnostics in {folder}.")
-    reconstruction.save_point_cloud(folder / "points.ply", cloud)
+    utils.save_point_cloud(folder / "points.ply", cloud)
     print(f'Valid 3D points: {len(cloud):,}. Saved: {folder / "points.ply"}')
     print("Inspect rectified_pair.png: matching details should lie on the same row.")
     print(
@@ -483,7 +438,7 @@ def save_results(
 def main():
     """Run the configured standalone dense stereo reconstruction."""
     images, cutouts, camera_matrix, poses = load_pair()
-    masks = create_masks(images, cutouts)
+    masks = utils.create_masks(images, cutouts)
     bundle_result = None
     if ENABLE_BUNDLE_ADJUSTMENT:
         bundle_result = ba.refine_from_images(
