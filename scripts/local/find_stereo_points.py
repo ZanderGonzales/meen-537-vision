@@ -20,10 +20,13 @@ import reconstruction_utils as utils
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGE_NAMES = ("image_cropped_0006.png", "image_cropped_0007.png")
-IMAGE_DIR = ROOT / "data/engine_undistorted"
-POSE_FILE = ROOT / "data/engine_distorted/poses.csv"
+# Use the complete skull capture for dense multi-pair reconstruction. The
+# older skull_undistorted folder contains only a subset of cropped masks.
+IMAGE_DIR = ROOT / "data/skull_undistorted_2"
+POSE_FILE = ROOT / "data/skull_distorted_2/poses.csv"
 CALIBRATION_FILE = ROOT / "data/camera_calibration.npz"
-OUTPUT_DIR = ROOT / "output/stereo_points"
+OUTPUT_DIR = ROOT / "output/stereo_points_multi"
+RUN_MULTI_PAIR = True  # True runs validate_stereo.py over all available views.
 # The endpoint-to-camera transform is maintained in reconstruction_utils.py.
 
 NUM_DISPARITIES = 288  # Search width in pixels; must be a positive multiple of 16.
@@ -410,6 +413,13 @@ def save_results(
 
 def main():
     """Run the configured standalone dense stereo reconstruction."""
+    if RUN_MULTI_PAIR:
+        # Import lazily to avoid a module cycle during ordinary pair runs.
+        from validate_stereo import main as validate_stereo_main
+
+        validate_stereo_main()
+        return
+
     images, cutouts, camera_matrix, poses = load_pair()
     masks = utils.create_masks(images, cutouts)
     bundle_result: ba.MultiViewResult | None = None
