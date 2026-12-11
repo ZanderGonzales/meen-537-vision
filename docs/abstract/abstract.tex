@@ -1,0 +1,82 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.7in]{geometry}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{setspace}
+
+\setlength{\columnsep}{0.25in}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\singlespacing
+
+\title{Two-View 3D Reconstruction Using Baxter's Camera}
+\author{Zander Gonzales \and Brock Gregersen}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+This project reconstructs an object's three-dimensional shape from images captured by Baxter's camera. The objective is a recognizable colored point cloud, produced from images taken at different known camera poses. The main challenge is to connect corresponding image features to reliable 3D locations while accounting for lens distortion, image noise, and weak or ambiguous texture.
+
+The workflow follows the sequence \emph{capture, calibrate, undistort, match, triangulate, and validate}. The current reconstruction is sparse and uses two views at a time. Camera calibration and measured poses provide the geometric information needed to turn matched pixels into points in Baxter's base coordinate frame.
+
+\section{Methods}
+
+\subsection{Image Capture and Camera Poses}
+Baxter's right-hand camera captured images while the arm was held at manually selected stationary poses. Each image was saved with a corresponding pose record containing the camera position and orientation. The data include multiple views of objects such as a skull and a roll of tape; two views are selected for each sparse reconstruction.
+
+\subsection{Camera Calibration}
+The camera was calibrated from checkerboard images. OpenCV detected and refined the known $9\times6$ inner-corner pattern, then estimated the intrinsic matrix and lens-distortion parameters. Of 23 checkerboard images, 22 were used; the calibration reported a $0.915$-pixel RMS reprojection error at $1280\times800$ resolution. This error measures the calibration fit, not the accuracy of the final 3D model.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{chessboard_corners_0017.png}
+    \caption{Checkerboard corners detected during camera calibration.}
+\end{figure}
+
+\subsection{Undistortion and Object Masks}
+The saved calibration was used to remap each image and correct lens distortion while retaining the calibrated image size. For reconstruction, the object was separated from the background using masks formed from the original and edited images. Keeping the original image dimensions preserves the pixel-to-camera relationship required by the calibration.
+
+\subsection{SIFT Features and Mutual Matching}
+SIFT keypoints and descriptors were computed inside the object masks. Descriptors from the two views were matched with a brute-force Euclidean-distance matcher using cross-checking. A match was retained only when each feature selected the other as its best match. This reduces ambiguous matches before geometric filtering. Keypoint and match visualizations were saved for inspection.
+
+\subsection{RANSAC Outlier Rejection}
+The matched pixel coordinates were filtered with a RANSAC fundamental-matrix estimate. Matches consistent with the epipolar geometry were kept as inliers; inconsistent matches were rejected. A fixed random seed made this filtering repeatable. The figure below shows the retained RANSAC matches only; rejected matches are not shown.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{matches_ransac.png}
+    \caption{Matches retained after RANSAC filtering.}
+\end{figure}
+
+\subsection{Triangulation and 3D Validation}
+Camera projection matrices were formed from the intrinsic matrix and the inverse camera poses. Inlier correspondences were triangulated into homogeneous 3D points and converted to Cartesian coordinates. Points were accepted only when they had finite coordinates, positive depth in both views, less than $3$ pixels of reprojection error, and a viewing-ray angle greater than $1^{\circ}$. These checks remove unstable depth estimates and geometrically inconsistent points.
+
+Accepted points were colored from the first image and written to a PLY point-cloud file in Baxter's base frame. The output point cloud and diagnostic images provide both quantitative and visual checks of the reconstruction.
+
+\section{Results}
+Pairwise reconstruction was difficult to make reliable when only one image pair was used. Although feature matching and triangulation could produce valid points, many points came from the background rather than the object of interest. As a result, individual pairwise point clouds were often incomplete or contained substantial clutter. This showed that passing the geometric checks was not sufficient to guarantee that a point belonged to the desired object.
+
+Multi-view reconstruction improved the result significantly by combining observations from more than one image pair. The additional views provided more coverage of the object and made the reconstructed structure less dependent on the features visible in any single pair. A second effective strategy was to generate a hull around the desired object and retain only points inside that hull. Hull filtering removed many background points and produced a cleaner object-specific cloud.
+
+The final reconstruction was not a perfect 3D scan: some regions remained sparse, noisy, or incomplete. However, the combined multi-view and filtering approach produced a recognizable dense point cloud of the object.
+
+These results also showed that a geometrically valid point is not necessarily a useful object point. Pairwise reconstruction could triangulate points accurately relative to its camera geometry while still including background structure. Multi-view reconstruction and hull filtering improved the density and recognizability of the object-specific cloud.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.9\columnwidth]{final-point-cloud.png}
+    \caption{Final recognizable dense point cloud after multi-view reconstruction and filtering.}
+\end{figure}
+
+\section{Discussion}
+Future work should improve both the completeness and the accuracy of the reconstruction. More carefully controlled camera motion and additional views would provide better coverage of surfaces with weak texture or poor visibility. Stronger object segmentation could reduce background points before matching, while improved hull construction could provide a more reliable spatial constraint. Other extensions include optimizing camera poses jointly with the reconstructed points, using dense stereo methods, and evaluating the cloud with quantitative measurements rather than visual inspection alone.
+
+The project also provided practical experience with OpenCV computer-vision functionality. We used OpenCV for checkerboard corner detection, camera calibration, image undistortion, SIFT feature extraction, descriptor matching, RANSAC filtering, triangulation, and image-based diagnostics. Connecting these individual tools into one working pipeline made the effects of calibration, feature quality, camera geometry, and filtering easier to understand than studying each operation in isolation.
+
+A more reliable version of this system could support applications such as approximate object digitization, robotic grasp planning, scene inspection, or visualization of objects captured from multiple viewpoints. Although the final cloud was not a perfect scan, it demonstrated the feasibility of using calibrated camera data and OpenCV-based reconstruction as a foundation for these applications.
+
+\end{document}
