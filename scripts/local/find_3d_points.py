@@ -19,17 +19,22 @@ import reconstruction_utils as utils
 # ------------------------------Settings------------------------------#
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE_NAMES = ("image_cropped_0004.png", "image_cropped_0005.png")
+IMAGE_NAMES = ("image_0003.png", "image_0004.png") # ignored when RUN_MULTI_PAIR = True
 IMAGE_DIR = ROOT / "data/skull_undistorted_2"
 POSE_FILE = ROOT / "data/skull_distorted_2/poses.csv"
 CALIBRATION_FILE = ROOT / "data/camera_calibration.npz"
-OUTPUT_DIR = ROOT / "output/skull_3d"
+OUTPUT_DIR = ROOT / "output/skull_2_3d"
 MAX_ERROR_PX = 3.0
 MIN_ANGLE_DEG = 1.0
-CREATE_SIFT_DOCUMENTATION = False
-CREATE_MATCH_DOCUMENTATION = False
-CREATE_RANSAC_FULL_DOCUMENTATION = False
+MASK_MARGIN_PX = 4
+CREATE_SIFT_DOCUMENTATION = True
+CREATE_MATCH_DOCUMENTATION = True
+CREATE_RANSAC_FULL_DOCUMENTATION = True
 CREATE_RANSAC_PASSED_DOCUMENTATION = True
+RUN_MULTI_PAIR = True
+NEIGHBOR_COUNT = 2
+CONSENSUS_VOXEL_SIZE_M = 0.004
+MIN_PAIR_SUPPORT = 2
 # --------------------------Documentation images----------------------#
 
 
@@ -156,6 +161,213 @@ def create_documentation(
         document_ransac_full(images, features, matches, inliers, output_dir)
     if CREATE_RANSAC_PASSED_DOCUMENTATION:
         document_ransac_passed(images, features, matches, inliers, output_dir)
+
+
+def projected_points_in_masks(points_3d, projections, masks, margin_px):
+    """Return points whose reprojections lie inside both object masks.
+
+    Triangulation can produce a point with a small reprojection error while
+    still placing it just outside the segmented object.  Checking the
+    reprojection against both views removes these background points before
+    they are exported.  A small dilation makes the test tolerant of mask
+    boundaries and pixel-rounding errors.
+
+    Parameters
+    ----------
+    points_3d : numpy.ndarray, shape (N, 3)
+        Candidate points in the Baxter base frame.
+    projections : sequence of numpy.ndarray
+        Camera projection matrices for the two views.
+    masks : sequence of numpy.ndarray
+        Binary foreground masks for the two views.
+    margin_px : int
+        Radius, in pixels, by which to dilate each mask before testing.
+
+    Returns
+    -------
+    numpy.ndarray, shape (N,)
+        Boolean mask of points visible inside the foreground in both views.
+    """
+    if margin_px < 0:
+        raise ValueError("MASK_MARGIN_PX must be nonnegative.")
+    if len(projections) != 2 or len(masks) != 2:
+        raise ValueError("Exactly two projections and masks are required.")
+
+    valid = np.ones(len(points_3d), dtype=bool)
+    kernel_size = 2 * margin_px + 1
+    kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, (kernel_size, kernel_size))
+    allowed_masks = [cv.dilate(mask, kernel) for mask in masks]
+
+    for projection, allowed in zip(projections, allowed_masks):
+        homogeneous = points_3d @ projection[:, :3].T + projection[:, 3]
+        finite = np.isfinite(homogeneous).all(axis=1) & (homogeneous[:, 2] > 0)
+        pixels = np.zeros((len(points_3d), 2), dtype=np.int32)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            projected = homogeneous[:, :2] / homogeneous[:, 2:]
+        finite &= np.isfinite(projected).all(axis=1)
+        pixels[finite] = np.rint(projected[finite]).astype(np.int32)
+
+        height, width = allowed.shape
+        inside = (
+            finite
+            & (pixels[:, 0] >= 0)
+            & (pixels[:, 0] < width)
+            & (pixels[:, 1] >= 0)
+            & (pixels[:, 1] < height)
+        )
+        in_foreground = np.zeros(len(points_3d), dtype=bool)
+        in_foreground[inside] = allowed[pixels[inside, 1], pixels[inside, 0]] > 0
+        valid &= in_foreground
+
+    return valid
+
+
+def find_multi_pair_points(
+    image_names,
+    image_dir,
+    pose_file,
+    output_root,
+    calibration_file=CALIBRATION_FILE,
+    neighbor_count=NEIGHBOR_COUNT,
+    consensus_voxel_size_m=CONSENSUS_VOXEL_SIZE_M,
+    min_pair_support=MIN_PAIR_SUPPORT,
+):
+    """Reconstruct neighboring pairs and keep multi-pair consensus points.
+
+    Each neighboring pair is reconstructed by :func:`find_3d_points`. The
+    resulting pair clouds are then placed into a common voxel grid. A voxel
+    is retained only when points from at least ``min_pair_support`` distinct
+    image pairs occupy it. This rejects isolated pair-specific artifacts while
+    preserving the original two-view triangulation implementation.
+
+    Parameters
+    ----------
+    image_names : sequence of str
+        Cutout filenames ordered by capture position.
+    image_dir, pose_file, output_root, calibration_file : path-like
+        Reconstruction inputs and output location.
+    neighbor_count : int
+        Number of later views paired with each image.
+    consensus_voxel_size_m : float
+        Voxel edge length used to compare points from different pairs.
+    min_pair_support : int
+        Minimum number of distinct pairs that must support a voxel.
+
+    Returns
+    -------
+    numpy.ndarray, shape (N, 6)
+        Consensus XYZRGB points in the Baxter base frame.
+    """
+    if neighbor_count < 1:
+        raise ValueError("neighbor_count must be at least 1.")
+    if not np.isfinite(consensus_voxel_size_m) or consensus_voxel_size_m <= 0:
+        raise ValueError("consensus_voxel_size_m must be positive and finite.")
+    if min_pair_support < 2:
+        raise ValueError("min_pair_support must be at least 2.")
+    pairs = [
+        (first, second)
+        for index, first in enumerate(image_names)
+        for second in image_names[index + 1 : index + 1 + neighbor_count]
+    ]
+    if not pairs:
+        raise ValueError("No image pairs were generated.")
+    if len(pairs) < min_pair_support:
+        raise ValueError(
+            "Not enough generated pairs for the requested pair support; "
+            "add more images or increase neighbor_count."
+        )
+
+    output_root = Path(output_root)
+    output_root.mkdir(parents=True, exist_ok=True)
+    clouds = []
+    pair_results = []
+    for index, pair in enumerate(pairs, start=1):
+        print(f"\nMulti-pair {index}/{len(pairs)}: {pair[0]} + {pair[1]}")
+        try:
+            cloud = find_3d_points(
+                pair,
+                image_dir,
+                pose_file,
+                output_root / "pairs",
+                calibration_file,
+            )
+        except (FileNotFoundError, ValueError, RuntimeError) as error:
+            print(f"Skipping pair: {error}")
+            pair_results.append((*pair, 0, str(error)))
+            continue
+        clouds.append((index, cloud))
+        pair_results.append((*pair, len(cloud), "ok"))
+
+    with (output_root / "pair_results.csv").open("w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["image_1", "image_2", "points", "status"])
+        writer.writerows(pair_results)
+
+    if len(clouds) < min_pair_support:
+        raise RuntimeError(
+            "Fewer than min_pair_support pairs produced valid points; "
+            "see pair_results.csv."
+        )
+
+    # Record which distinct pair IDs support each spatial voxel. Keep the
+    # first point in each supported voxel as its representative color/position.
+    voxel_pairs = {}
+    voxel_first_point = {}
+    for pair_id, cloud in clouds:
+        cells = np.floor(cloud[:, :3] / consensus_voxel_size_m).astype(np.int64)
+        for point, cell in zip(cloud, map(tuple, cells)):
+            voxel_pairs.setdefault(cell, set()).add(pair_id)
+            voxel_first_point.setdefault(cell, point)
+
+    supported = [
+        point
+        for cell, point in voxel_first_point.items()
+        if len(voxel_pairs[cell]) >= min_pair_support
+    ]
+    consensus = np.asarray(supported, dtype=float).reshape((-1, 6))
+    if not len(consensus):
+        raise RuntimeError(
+            "No points passed multi-pair consensus; try a larger voxel or "
+            "more overlapping views."
+        )
+
+    utils.save_point_cloud(output_root / "points.ply", consensus)
+    np.savez_compressed(
+        output_root / "consensus_results.npz",
+        input_pairs=len(pairs),
+        successful_pairs=len(clouds),
+        input_points=sum(len(cloud) for _, cloud in clouds),
+        consensus_points=len(consensus),
+        voxel_size_m=consensus_voxel_size_m,
+        min_pair_support=min_pair_support,
+    )
+    print(f"Saved {len(consensus):,} multi-pair consensus points: {output_root / 'points.ply'}")
+    return consensus
+
+
+def find_cutouts(image_dir):
+    """Find numbered originals and their matching cutouts in capture order."""
+    image_dir = Path(image_dir)
+    originals = sorted(
+        (
+            path
+            for path in image_dir.glob("image_*.png")
+            if path.stem[6:].isdigit()
+        ),
+        key=lambda path: utils.image_number(path.name),
+    )
+    cutouts = {}
+    for path in image_dir.glob("*cropped*.png"):
+        number = utils.image_number(path.name)
+        if number in cutouts:
+            raise ValueError(f"More than one cutout found for image {number}.")
+        cutouts[number] = path.name
+    missing = [
+        path.name for path in originals if utils.image_number(path.name) not in cutouts
+    ]
+    if len(originals) < 2 or missing:
+        raise ValueError("Every numbered original needs a matching cutout.")
+    return [cutouts[utils.image_number(path.name)] for path in originals]
 
 
 def find_3d_points(
@@ -303,6 +515,13 @@ def find_3d_points(
         )
         valid &= np.degrees(np.arccos(np.clip(cosine, -1, 1))) > MIN_ANGLE_DEG
 
+        # A point must also project back into the segmented object in both
+        # views. This is the two-view consistency gate that prevents points
+        # near the background from being exported despite passing RANSAC.
+        valid &= projected_points_in_masks(
+            points_3d, projections, masks, MASK_MARGIN_PX
+        )
+
     # -----------------------Document results and save point cloud----------#
     create_documentation(
         images, features, mutual_matches, inliers, output_dir, image_names
@@ -330,7 +549,16 @@ def find_3d_points(
 
 def main():
     """Run the configured two-image sparse reconstruction workflow."""
-    find_3d_points(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, OUTPUT_DIR, CALIBRATION_FILE)
+    if RUN_MULTI_PAIR:
+        find_multi_pair_points(
+            find_cutouts(IMAGE_DIR),
+            IMAGE_DIR,
+            POSE_FILE,
+            OUTPUT_DIR,
+            CALIBRATION_FILE,
+        )
+    else:
+        find_3d_points(IMAGE_NAMES, IMAGE_DIR, POSE_FILE, OUTPUT_DIR, CALIBRATION_FILE)
 
 
 if __name__ == "__main__":

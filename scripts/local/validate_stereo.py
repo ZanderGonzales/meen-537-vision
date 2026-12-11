@@ -20,7 +20,7 @@ import reconstruction_utils as utils
 IMAGE_DIR = stereo.IMAGE_DIR
 POSE_FILE = stereo.POSE_FILE
 CALIBRATION_FILE = stereo.CALIBRATION_FILE
-OUTPUT_DIR = stereo.ROOT / "output/stereo_points" / f"validated_{IMAGE_DIR.name}"
+OUTPUT_DIR = stereo.ROOT / "output/stereo_points_multi" / f"validated_{IMAGE_DIR.name}"
 
 NEIGHBOR_COUNT = 2  # Pair each photo with the next two photos in capture order.
 PIXEL_BIN_SIZE = 3  # Group nearby projected pixels in square cells (3 x 3 by default).
